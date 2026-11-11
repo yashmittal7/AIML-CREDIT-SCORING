@@ -1,27 +1,170 @@
+
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { supabase } from './lib/supabase'
+
 import {
   ArrowRight,
   BrainCircuit,
   CheckCircle2,
   ChevronRight,
+  ChevronDown,
   CreditCard,
   Database,
   FileCheck2,
   Gauge,
+  LogOut,
   ShieldCheck,
   Sparkles,
   TrendingUp,
   Users,
+  UserRound,
+  UserPlus,
   WalletCards,
+  LoaderCircle,
 } from 'lucide-react'
 
 function App() {
   const navigate = useNavigate()
+  const accountMenuRef = useRef(null)
 
+  const [accountName, setAccountName] = useState('My Account')
+  const [accountEmail, setAccountEmail] = useState('')
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [accountError, setAccountError] = useState('')
+
+  // LOAD LOGGED-IN USER DETAILS
+  useEffect(() => {
+    let active = true
+
+    async function loadAccountDetails() {
+      try {
+        const {
+          data: { user },
+          error,
+        } = await supabase.auth.getUser()
+
+        if (!active) return
+
+        if (error) throw error
+
+        if (!user) {
+          navigate('/auth', { replace: true })
+          return
+        }
+
+        setAccountEmail(user.email || '')
+
+        const { data: profile, error: profileError } =
+          await supabase
+            .from('profiles')
+            .select('full_name')
+            .eq('id', user.id)
+            .maybeSingle()
+
+        if (!active) return
+
+        if (profileError) {
+          console.error('Profile loading error:', profileError)
+        }
+
+        setAccountName(
+          profile?.full_name?.trim() ||
+          user.user_metadata?.full_name ||
+          user.email?.split('@')[0] ||
+          'My Account'
+        )
+
+      } catch (error) {
+        if (active) {
+          setAccountError(
+            error.message || 'Unable to load account information.'
+          )
+        }
+      }
+    }
+
+    loadAccountDetails()
+
+    return () => {
+      active = false
+    }
+  }, [navigate])
+
+  // CLOSE MENU WHEN CLICKING OUTSIDE OR PRESSING ESCAPE
+  useEffect(() => {
+    function handleOutsideClick(event) {
+      if (
+        accountMenuRef.current &&
+        !accountMenuRef.current.contains(event.target)
+      ) {
+        setAccountMenuOpen(false)
+      }
+    }
+
+    function handleEscape(event) {
+      if (event.key === 'Escape') {
+        setAccountMenuOpen(false)
+      }
+    }
+
+    document.addEventListener('mousedown', handleOutsideClick)
+    document.addEventListener('keydown', handleEscape)
+
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick)
+      document.removeEventListener('keydown', handleEscape)
+    }
+  }, [])
+
+  // NAVIGATE TO APPLICATION
   const goToApplication = () => {
     navigate('/application')
   }
 
+  // NAVIGATE TO PROFILE
+  const goToProfile = () => {
+    setAccountMenuOpen(false)
+    navigate('/profile')
+  }
+
+  // SIGN OUT AND RETURN TO LOGIN
+  const handleSignOut = async () => {
+    if (signingOut) return
+
+    setSigningOut(true)
+    setAccountError('')
+
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' })
+
+      if (error) {
+        throw error
+      }
+
+      setAccountMenuOpen(false)
+
+      navigate('/auth', { replace: true })
+
+    } catch (error) {
+      setAccountError(
+        error.message || 'Unable to sign out. Please try again.'
+      )
+    } finally {
+      setSigningOut(false)
+    }
+  }
+
+  // GENERATE USER INITIALS
+  const accountInitials = accountName
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase())
+    .join('') || 'U'
+
+  // SCROLL TO HOW IT WORKS
   const scrollToProcess = () => {
     document.getElementById('how-it-works')?.scrollIntoView({
       behavior: 'smooth',
@@ -31,9 +174,7 @@ function App() {
   return (
     <div className="min-h-screen overflow-x-hidden bg-slate-950 text-white">
 
-      {/* =========================================
-          ANIMATED BACKGROUND
-      ========================================= */}
+      {/* ANIMATED BACKGROUND */}
 
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute left-[5%] top-[8%] h-72 w-72 rounded-full bg-blue-600/20 blur-3xl" />
@@ -41,12 +182,13 @@ function App() {
         <div className="absolute bottom-[5%] left-[35%] h-80 w-80 rounded-full bg-indigo-600/15 blur-3xl" />
       </div>
 
-      {/* =========================================
-          NAVBAR
-      ========================================= */}
+      {/* NAVBAR */}
 
-      <header className="border-b border-white/10 bg-slate-950/70 backdrop-blur-xl">
+      <header className="relative z-30 border-b border-white/10 bg-slate-950/70 backdrop-blur-xl">
+
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
+
+          {/* BRAND */}
 
           <div className="flex items-center gap-3">
 
@@ -66,37 +208,229 @@ function App() {
 
           </div>
 
-          <div className="hidden items-center gap-8 md:flex">
+          {/* NAVIGATION AND ACCOUNT */}
+
+          <div className="flex items-center gap-3 sm:gap-5">
 
             <button
+              type="button"
               onClick={scrollToProcess}
-              className="text-sm text-slate-300 transition hover:text-white"
+              className="hidden text-sm text-slate-300 transition hover:text-white sm:inline-flex"
             >
               How it works
             </button>
 
             <button
+              type="button"
               onClick={goToApplication}
-              className="rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10"
+              className="hidden rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10 sm:inline-flex"
             >
               Start Assessment
             </button>
 
+            {/* ACCOUNT DROPDOWN */}
+
+            <div className="relative" ref={accountMenuRef}>
+
+              {/* PROFILE BUTTON */}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAccountError('')
+                  setAccountMenuOpen((open) => !open)
+                }}
+                aria-expanded={accountMenuOpen}
+                aria-haspopup="menu"
+                className="flex items-center gap-2 rounded-xl border border-blue-400/25 bg-blue-500/10 px-2.5 py-2 text-left transition hover:border-blue-400/50 hover:bg-blue-500/15 sm:px-3"
+              >
+
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">
+                  {accountInitials}
+                </span>
+
+                <span className="hidden max-w-32 sm:block">
+
+                  <span className="block truncate text-xs font-semibold text-white">
+                    {accountName}
+                  </span>
+
+                  <span className="block text-[10px] text-slate-400">
+                    My Account
+                  </span>
+
+                </span>
+
+                <ChevronDown
+                  className={`h-4 w-4 text-slate-300 transition-transform ${
+                    accountMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+
+              </button>
+
+              {/* DROPDOWN MENU */}
+
+              {accountMenuOpen && (
+
+                <div
+                  role="menu"
+                  className="absolute right-0 top-full z-50 mt-3 w-72 overflow-hidden rounded-2xl border border-white/10 bg-slate-900 shadow-2xl shadow-black/50"
+                >
+
+                  {/* USER DETAILS */}
+
+                  <div className="border-b border-white/10 px-4 py-4">
+
+                    <div className="flex items-center gap-3">
+
+                      <div className="flex h-11 w-11 items-center justify-center rounded-full bg-blue-600 text-sm font-bold">
+                        {accountInitials}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+
+                        <p className="truncate text-sm font-semibold text-white">
+                          {accountName}
+                        </p>
+
+                        <p className="mt-1 break-all text-xs text-slate-400">
+                          {accountEmail || 'CreditLens account'}
+                        </p>
+
+                      </div>
+
+                    </div>
+
+                    <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-medium text-emerald-300">
+
+                      <ShieldCheck className="h-3 w-3" />
+
+                      Secure account
+
+                    </span>
+
+                  </div>
+
+                  {/* ACCOUNT ACTIONS */}
+
+                  <div className="space-y-1 p-2">
+
+                    {/* MY PROFILE */}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={goToProfile}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-slate-200 transition hover:bg-white/10"
+                    >
+
+                      <UserRound className="h-4 w-4 text-blue-300" />
+
+                      My Profile
+
+                    </button>
+
+                    {/* SWITCH / ADD ACCOUNT */}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleSignOut}
+                      disabled={signingOut}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-slate-200 transition hover:bg-white/10 disabled:opacity-50"
+                    >
+
+                      {signingOut ? (
+                        <LoaderCircle className="h-4 w-4 animate-spin text-blue-300" />
+                      ) : (
+                        <UserPlus className="h-4 w-4 text-blue-300" />
+                      )}
+
+                      Switch / Add Account
+
+                    </button>
+
+                    <div className="my-1 border-t border-white/10" />
+
+                    {/* SIGN OUT */}
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={handleSignOut}
+                      disabled={signingOut}
+                      className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm text-rose-300 transition hover:bg-rose-500/10 disabled:opacity-50"
+                    >
+
+                      {signingOut ? (
+                        <LoaderCircle className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <LogOut className="h-4 w-4" />
+                      )}
+
+                      {signingOut ? 'Signing out...' : 'Sign Out'}
+
+                    </button>
+
+                  </div>
+
+                </div>
+
+              )}
+
+            </div>
+
           </div>
 
         </div>
+
       </header>
 
-      {/* =========================================
-          HERO
-      ========================================= */}
+      {/* ACCOUNT ERROR */}
+
+      {accountError && (
+        <div className="relative z-20 border-b border-rose-500/20 bg-rose-500/10 px-6 py-2 text-center text-xs text-rose-300">
+          {accountError}
+        </div>
+      )}
+
+      {/* MOBILE NAVIGATION */}
+
+      <div className="border-b border-white/5 bg-slate-950/50 px-6 py-2 sm:hidden">
+
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
+
+          <button
+            type="button"
+            onClick={scrollToProcess}
+            className="text-xs text-slate-400 transition hover:text-white"
+          >
+            How it works
+          </button>
+
+          <button
+            type="button"
+            onClick={goToApplication}
+            className="text-xs font-semibold text-blue-300 transition hover:text-blue-200"
+          >
+            Start Assessment →
+          </button>
+
+        </div>
+
+      </div>
+
+      {/* HERO */}
 
       <main>
 
         <section className="relative">
+
           <div className="mx-auto grid max-w-7xl items-center gap-16 px-6 py-20 lg:grid-cols-2 lg:py-28">
 
-            {/* LEFT */}
+            {/* LEFT CONTENT */}
+
             <div>
 
               <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-400/20 bg-blue-400/10 px-4 py-2 text-sm text-blue-200">
@@ -106,6 +440,7 @@ function App() {
 
               <h1 className="max-w-3xl text-5xl font-bold leading-[1.05] tracking-tight sm:text-6xl">
                 Credit assessment
+
                 <span className="block bg-gradient-to-r from-blue-400 via-cyan-300 to-white bg-clip-text text-transparent">
                   beyond traditional scores.
                 </span>
@@ -120,24 +455,29 @@ function App() {
               <div className="mt-9 flex flex-col gap-3 sm:flex-row">
 
                 <button
+                  type="button"
                   onClick={goToApplication}
                   className="group flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-6 py-3.5 font-semibold shadow-xl shadow-blue-600/20 transition hover:-translate-y-0.5 hover:bg-blue-500"
                 >
                   Start Assessment
+
                   <ArrowRight className="h-5 w-5 transition group-hover:translate-x-1" />
                 </button>
 
                 <button
+                  type="button"
                   onClick={scrollToProcess}
                   className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-6 py-3.5 font-semibold text-slate-200 transition hover:bg-white/10"
                 >
                   Explore the platform
+
                   <ChevronRight className="h-5 w-5" />
                 </button>
 
               </div>
 
-              {/* mini highlights */}
+              {/* MINI HIGHLIGHTS */}
+
               <div className="mt-10 grid max-w-xl grid-cols-3 gap-4">
 
                 <MiniStat
@@ -162,14 +502,14 @@ function App() {
 
             </div>
 
-            {/* RIGHT — ASSESSMENT PREVIEW */}
+            {/* ASSESSMENT PREVIEW */}
+
             <div className="relative">
 
               <div className="absolute -inset-8 rounded-[3rem] bg-blue-500/10 blur-3xl" />
 
               <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-white/[0.07] p-5 shadow-2xl shadow-black/30 backdrop-blur-xl">
 
-                {/* preview header */}
                 <div className="flex items-center justify-between border-b border-white/10 pb-4">
 
                   <div>
@@ -188,7 +528,8 @@ function App() {
 
                 </div>
 
-                {/* score */}
+                {/* SCORE PREVIEW */}
+
                 <div className="mt-6 rounded-2xl border border-white/10 bg-slate-900/70 p-6">
 
                   <div className="flex items-center justify-between">
@@ -216,6 +557,7 @@ function App() {
                   </div>
 
                   <div className="mt-6">
+
                     <div className="mb-2 flex justify-between text-xs text-slate-500">
                       <span>Risk profile</span>
                       <span>82%</span>
@@ -224,11 +566,13 @@ function App() {
                     <div className="h-2 overflow-hidden rounded-full bg-white/10">
                       <div className="h-full w-[82%] rounded-full bg-gradient-to-r from-blue-500 to-cyan-300" />
                     </div>
+
                   </div>
 
                 </div>
 
-                {/* signals */}
+                {/* PROFILE SIGNALS */}
+
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
 
                   <PreviewCard
@@ -257,7 +601,8 @@ function App() {
 
                 </div>
 
-                {/* factors */}
+                {/* ASSESSMENT FACTORS */}
+
                 <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.04] p-5">
 
                   <p className="text-sm font-semibold text-white">
@@ -281,13 +626,13 @@ function App() {
             </div>
 
           </div>
+
         </section>
 
-        {/* =========================================
-            TRUST / VALUE BAR
-        ========================================= */}
+        {/* TRUST / VALUE BAR */}
 
         <section className="border-y border-white/10 bg-white/[0.025]">
+
           <div className="mx-auto grid max-w-7xl gap-8 px-6 py-8 sm:grid-cols-3">
 
             <ValueBar
@@ -309,11 +654,10 @@ function App() {
             />
 
           </div>
+
         </section>
 
-        {/* =========================================
-            HOW IT WORKS
-        ========================================= */}
+        {/* HOW IT WORKS */}
 
         <section
           id="how-it-works"
@@ -371,9 +715,7 @@ function App() {
 
         </section>
 
-        {/* =========================================
-            CTA
-        ========================================= */}
+        {/* CALL TO ACTION */}
 
         <section className="px-6 pb-24">
 
@@ -393,10 +735,12 @@ function App() {
             </p>
 
             <button
+              type="button"
               onClick={goToApplication}
               className="mt-8 inline-flex items-center gap-2 rounded-xl bg-white px-6 py-3.5 font-semibold text-slate-950 transition hover:-translate-y-0.5 hover:bg-slate-100"
             >
               Begin Assessment
+
               <ArrowRight className="h-5 w-5" />
             </button>
 
@@ -406,11 +750,10 @@ function App() {
 
       </main>
 
-      {/* =========================================
-          FOOTER
-      ========================================= */}
+      {/* FOOTER */}
 
       <footer className="border-t border-white/10 px-6 py-8">
+
         <div className="mx-auto flex max-w-7xl flex-col gap-3 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
 
           <p>
@@ -422,21 +765,22 @@ function App() {
           </p>
 
         </div>
+
       </footer>
 
     </div>
   )
 }
 
-/* =========================================
-   MINI STAT
-========================================= */
+/* MINI STAT */
 
 function MiniStat({ icon, title, text }) {
   return (
     <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
+
       <div className="flex items-center gap-2 text-blue-300">
         {icon}
+
         <span className="text-sm font-semibold text-white">
           {title}
         </span>
@@ -445,13 +789,12 @@ function MiniStat({ icon, title, text }) {
       <p className="mt-1 text-xs text-slate-500">
         {text}
       </p>
+
     </div>
   )
 }
 
-/* =========================================
-   PREVIEW CARD
-========================================= */
+/* PREVIEW CARD */
 
 function PreviewCard({ icon, title, value }) {
   return (
@@ -473,9 +816,7 @@ function PreviewCard({ icon, title, value }) {
   )
 }
 
-/* =========================================
-   FACTOR
-========================================= */
+/* FACTOR */
 
 function Factor({ text }) {
   return (
@@ -491,9 +832,7 @@ function Factor({ text }) {
   )
 }
 
-/* =========================================
-   VALUE BAR
-========================================= */
+/* VALUE BAR */
 
 function ValueBar({ icon, title, text }) {
   return (
@@ -517,9 +856,7 @@ function ValueBar({ icon, title, text }) {
   )
 }
 
-/* =========================================
-   PROCESS CARD
-========================================= */
+/* PROCESS CARD */
 
 function ProcessCard({ number, icon, title, text }) {
   return (
