@@ -40,6 +40,13 @@ load_dotenv(BASE_DIR / ".env")
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
+# Keep this elevated key only in backend/.env. Never expose it to the frontend.
+# SUPABASE_SECRET_KEY is the current key name; the legacy service-role
+# environment variable is accepted during migration.
+SUPABASE_SECRET_KEY = (
+    os.getenv("SUPABASE_SECRET_KEY", "")
+    or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+)
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -135,16 +142,30 @@ def get_current_user(
         )
 
         if response.status_code in (401, 403):
+            # Log Supabase's response body to identify whether the token or
+            # project API key was rejected. Never log the bearer token or API key.
+            print(
+                "Supabase Auth rejected request:",
+                f"HTTP {response.status_code}; response={response.text[:600]}",
+            )
             raise HTTPException(
                 status_code=401,
-                detail="Your login session is invalid or expired. Please sign in again.",
+                detail=(
+                    "Supabase rejected the login token or backend API key. "
+                    "Check the backend terminal diagnostic and sign in again."
+                ),
                 headers={"WWW-Authenticate": "Bearer"},
             )
 
         if response.status_code != 200:
+            # Development diagnostic: log only the Supabase response, never auth tokens or API keys.
+            print(
+                "Supabase Auth verification failed:",
+                f"HTTP {response.status_code}; response={response.text[:600]}",
+            )
             raise HTTPException(
                 status_code=503,
-                detail="Unable to verify your account with Supabase. Please try again.",
+                detail="Unable to verify your account with Supabase. Check the backend terminal for the HTTP diagnostic.",
             )
 
         user = response.json()
@@ -159,24 +180,224 @@ def get_current_user(
         return {
             "id": user["id"],
             "email": user.get("email"),
+            # Kept server-side so the backend can query only this user's
+            # application through Supabase Row Level Security.
+            "access_token": access_token,
         }
 
     except httpx.TimeoutException as exc:
+        print("Supabase Auth timeout:", f"{type(exc).__name__}: {str(exc)[:500]}")
         raise HTTPException(
             status_code=503,
-            detail="Supabase authentication timed out. Please try again.",
+            detail="Supabase authentication timed out. Check the backend terminal for the diagnostic.",
         ) from exc
 
     except httpx.RequestError as exc:
+        print("Supabase Auth connection error:", f"{type(exc).__name__}: {str(exc)[:500]}")
         raise HTTPException(
             status_code=503,
-            detail="Could not connect to Supabase authentication.",
+            detail="Could not connect to Supabase authentication. Check the backend terminal for the diagnostic.",
+        ) from exc
+
+
+def get_approved_application_form(
+    application_id: str,
+    current_user: dict[str, Any],
+) -> dict[str, Any]:
+    """
+    Fetch the applicant's saved application using their verified Supabase
+    access token. Supabase RLS ensures the user can only read their own row.
+    Only an application with status='approved' can reach the ML model.
+    """
+
+    try:
+        response = httpx.get(
+            f"{SUPABASE_URL}/rest/v1/applications",
+            params={
+                "id": f"eq.{application_id}",
+                "user_id": f"eq.{current_user['id']}",
+                "select": "id,status,form_data",
+            },
+            headers={
+                "apikey": SUPABASE_PUBLISHABLE_KEY,
+                "Authorization": f"Bearer {current_user['access_token']}",
+            },
+            timeout=10.0,
+        )
+
+        if response.status_code in (401, 403):
+            print(
+                "Supabase application lookup rejected request:",
+                f"HTTP {response.status_code}; response={response.text[:600]}",
+            )
+            raise HTTPException(
+                status_code=401,
+                detail="Your session could not access the application. Check the backend terminal diagnostic.",
+            )
+
+        if response.status_code != 200:
+            # Development diagnostic: log only the Supabase response, never auth tokens or API keys.
+            print(
+                "Supabase application lookup failed:",
+                f"HTTP {response.status_code}; response={response.text[:600]}",
+            )
+            raise HTTPException(
+                status_code=503,
+                detail="Unable to verify your application status. Check the backend terminal for the HTTP diagnostic.",
+            )
+
+        rows = response.json()
+
+        if not isinstance(rows, list) or not rows:
+            raise HTTPException(
+                status_code=404,
+                detail="Application not found for this account.",
+            )
+
+        application = rows[0]
+
+        if application.get("status") != "approved":
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "Your application has not been approved for credit assessment yet. "
+                    f"Current status: {application.get('status', 'unknown')}."
+                ),
+            )
+
+        form_data = application.get("form_data")
+
+        if not isinstance(form_data, dict):
+            raise HTTPException(
+                status_code=422,
+                detail="The saved application form data is invalid.",
+            )
+
+        return form_data
+
+    except httpx.TimeoutException as exc:
+        print("Supabase application lookup timeout:", f"{type(exc).__name__}: {str(exc)[:500]}")
+        raise HTTPException(
+            status_code=503,
+            detail="Checking your application timed out. Check the backend terminal for the diagnostic.",
+        ) from exc
+
+    except httpx.RequestError as exc:
+        print("Supabase application lookup connection error:", f"{type(exc).__name__}: {str(exc)[:500]}")
+        raise HTTPException(
+            status_code=503,
+            detail="Could not connect to verify your application status. Check the backend terminal for the diagnostic.",
         ) from exc
 
 
 # ==========================================
 # 5. HELPER FUNCTION
 # ==========================================
+
+def save_assessment_result(
+    application_id: str,
+    score: int,
+    risk_category: str,
+    default_probability: float,
+    positive_factors: list[str],
+    risk_factors: list[str],
+    model_info: dict[str, Any],
+    disclaimer: str,
+) -> dict[str, Any]:
+    """
+    Persist one final ML result per application.
+
+    This function uses a backend-only Supabase service-role key after the
+    request user's identity, application ownership, and approval status have
+    already been checked. The key must never be sent to the browser.
+    """
+
+    if not SUPABASE_SECRET_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Assessment result saving is not configured. "
+                "Add SUPABASE_SECRET_KEY to backend/.env."
+            ),
+        )
+
+    payload = {
+        "application_id": application_id,
+        "credit_score": int(score),
+        "max_score": 900,
+        "risk_category": risk_category,
+        "default_probability": float(default_probability),
+        "positive_factors": positive_factors,
+        "risk_factors": risk_factors,
+        "model_info": model_info,
+        "disclaimer": disclaimer,
+    }
+
+    try:
+        # New sb_secret_* keys are API keys, not JWTs, so send them only in
+        # the apikey header. Legacy service_role JWTs also use Authorization.
+        request_headers = {
+            "apikey": SUPABASE_SECRET_KEY,
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=representation",
+        }
+        if not SUPABASE_SECRET_KEY.startswith("sb_secret_"):
+            request_headers["Authorization"] = (
+                f"Bearer {SUPABASE_SECRET_KEY}"
+            )
+
+        response = httpx.post(
+            f"{SUPABASE_URL}/rest/v1/assessment_results",
+            params={"on_conflict": "application_id"},
+            headers=request_headers,
+            json=payload,
+            timeout=15.0,
+        )
+
+        if response.status_code not in (200, 201):
+            # Development diagnostic: PostgREST returns the actionable DB/API error here.
+            # Log a short response body only; never log the secret key or request headers.
+            print(
+                "Supabase assessment result save failed:",
+                f"HTTP {response.status_code}; response={response.text[:1000]}",
+            )
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "The credit assessment was generated, but Supabase could not save its result. "
+                    "Check the backend terminal for the HTTP diagnostic."
+                ),
+            )
+
+        rows = response.json()
+        if not isinstance(rows, list) or not rows:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "The credit assessment was generated, but Supabase did "
+                    "not confirm that the result was saved."
+                ),
+            )
+
+        return rows[0]
+
+    except httpx.TimeoutException as exc:
+        print("Supabase assessment save timeout:", f"{type(exc).__name__}: {str(exc)[:500]}")
+        raise HTTPException(
+            status_code=503,
+            detail="Saving the assessment timed out. Check the backend terminal for the diagnostic.",
+        ) from exc
+
+    except httpx.RequestError as exc:
+        print(
+            "Supabase assessment result connection error:",
+            f"{type(exc).__name__}: {str(exc)[:500]}",
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Could not connect to Supabase to save the assessment. Check the backend terminal for the connection diagnostic.",
+        ) from exc
+
 
 def number(value: Any, default: float = 0.0) -> float:
 
@@ -477,6 +698,9 @@ def health():
         "authentication_configured": bool(
             SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY
         ),
+        "assessment_persistence_configured": bool(
+            SUPABASE_URL and SUPABASE_SECRET_KEY
+        ),
         "model_version": BUNDLE.get(
             "model_info", {}
         ).get("version", "unknown"),
@@ -501,23 +725,36 @@ def predict(
 ):
 
     """
-    Only authenticated Supabase users can access this endpoint.
+    Generate a prediction only for an application that:
+    1. belongs to the authenticated user; and
+    2. has been approved by an authorized reviewer.
 
-    current_user contains the verified Supabase user ID and email.
+    The backend loads form_data from Supabase rather than trusting form
+    values sent by the browser.
     """
 
-    # Accept either {"formData": {...}} or direct form fields.
-    form = (
-        payload.get("formData")
-        or payload.get("form_data")
-        or payload
+    application_id = (
+        payload.get("applicationId")
+        or payload.get("application_id")
     )
 
-    if not isinstance(form, dict):
+    if not application_id:
         raise HTTPException(
             status_code=422,
-            detail="Request body must contain applicant form fields.",
+            detail="An applicationId is required for credit assessment.",
         )
+
+    try:
+        from uuid import UUID
+        application_id = str(UUID(str(application_id)))
+    except (TypeError, ValueError, AttributeError) as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="A valid applicationId is required.",
+        ) from exc
+
+    # Verify ownership and approval in Supabase, then use saved form data.
+    form = get_approved_application_form(application_id, current_user)
 
     features, context = make_model_features(form)
 
@@ -539,8 +776,42 @@ def predict(
     positive_factors, risk_factors = profile_indicators(context)
 
     metrics = BUNDLE.get("metrics", {})
+    model_info = {
+        "version": BUNDLE.get(
+            "model_info", {}
+        ).get("version", "unknown"),
+        "testRocAuc": round(
+            float(metrics.get("test_roc_auc", 0.0)), 4
+        ),
+        "testRecords": int(
+            metrics.get("test_records", 0)
+        ),
+    }
+    disclaimer = (
+        "Experimental demonstration only. The model was trained "
+        "on a general Kaggle consumer-loan dataset, not NBCFDC "
+        "beneficiary records. The indicators are based on "
+        "self-reported form values and are not formal financial "
+        "advice or a lending decision."
+    )
+
+    # Save the result using the backend-only service-role key. The caller's
+    # ownership and approved application status were verified above.
+    saved_result = save_assessment_result(
+        application_id=application_id,
+        score=score,
+        risk_category=category,
+        default_probability=round(probability * 100, 1),
+        positive_factors=positive_factors,
+        risk_factors=risk_factors,
+        model_info=model_info,
+        disclaimer=disclaimer,
+    )
 
     return {
+        "assessmentId": saved_result.get("id"),
+        "applicationId": application_id,
+        "createdAt": saved_result.get("created_at"),
         "creditScore": score,
         "maxScore": 900,
         "riskCategory": category,
@@ -549,22 +820,6 @@ def predict(
         ),
         "positiveFactors": positive_factors,
         "riskFactors": risk_factors,
-        "modelInfo": {
-            "version": BUNDLE.get(
-                "model_info", {}
-            ).get("version", "unknown"),
-            "testRocAuc": round(
-                float(metrics.get("test_roc_auc", 0.0)), 4
-            ),
-            "testRecords": int(
-                metrics.get("test_records", 0)
-            ),
-        },
-        "disclaimer": (
-            "Experimental demonstration only. The model was trained "
-            "on a general Kaggle consumer-loan dataset, not NBCFDC "
-            "beneficiary records. The indicators are based on "
-            "self-reported form values and are not formal financial "
-            "advice or a lending decision."
-        ),
+        "modelInfo": model_info,
+        "disclaimer": disclaimer,
     }

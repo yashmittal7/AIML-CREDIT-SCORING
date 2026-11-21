@@ -13,7 +13,7 @@ function Assessment({ result }) {
     return (
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
         <div className="flex items-start gap-3">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" />
           <div>
             <h2 className="font-semibold text-amber-900">
               Assessment result is not available
@@ -46,7 +46,7 @@ function Assessment({ result }) {
 
   const riskStyles = isLowRisk
     ? {
-        panel: 'bg-emerald-50',
+        panel: 'cl-risk-summary cl-risk-summary--low',
         title: 'text-emerald-700',
         text: 'text-emerald-700',
         iconPanel: 'bg-emerald-100',
@@ -54,14 +54,14 @@ function Assessment({ result }) {
       }
     : isModerateRisk
       ? {
-          panel: 'bg-amber-50',
+          panel: 'cl-risk-summary cl-risk-summary--moderate',
           title: 'text-amber-700',
           text: 'text-amber-700',
           iconPanel: 'bg-amber-100',
           icon: 'text-amber-600',
         }
       : {
-          panel: 'bg-rose-50',
+          panel: 'cl-risk-summary cl-risk-summary--high',
           title: 'text-rose-700',
           text: 'text-rose-700',
           iconPanel: 'bg-rose-100',
@@ -81,8 +81,8 @@ function Assessment({ result }) {
     'Experimental demonstration only. This model has not been validated on NBCFDC beneficiary records and must not be used as an official lending decision.'
 
   return (
-    <div>
-      <div className="mb-8">
+    <div className="cl-assessment-report">
+      <div className="mb-8 cl-assessment-intro">
         <p className="text-sm font-semibold uppercase tracking-wide text-blue-600">
           Step 7 of 7
         </p>
@@ -99,7 +99,7 @@ function Assessment({ result }) {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm lg:col-span-2">
+        <div className="cl-assessment-card cl-score-card rounded-2xl border border-slate-200 bg-white p-8 shadow-sm lg:col-span-2">
           <div className="flex items-center gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-100">
               <CircleGauge className="h-6 w-6 text-blue-600" />
@@ -114,7 +114,7 @@ function Assessment({ result }) {
           </div>
 
           <div className="mt-8 flex flex-col items-center">
-            <div className="relative flex h-52 w-52 items-center justify-center rounded-full border-[16px] border-blue-100">
+            <div className="cl-score-orbit relative flex h-52 w-52 items-center justify-center rounded-full border-[16px] border-blue-100">
               <div className="text-center">
                 <p className="text-5xl font-bold text-slate-900">
                   {Number.isFinite(creditScore) ? creditScore : 'N/A'}
@@ -133,7 +133,7 @@ function Assessment({ result }) {
 
               <div className="h-3 overflow-hidden rounded-full bg-slate-200">
                 <div
-                  className="h-full rounded-full bg-blue-600 transition-all duration-500"
+                  className="cl-score-fill h-full rounded-full bg-blue-600 transition-all duration-500"
                   style={{ width: `${scorePercentage}%` }}
                 />
               </div>
@@ -146,7 +146,7 @@ function Assessment({ result }) {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+        <div className="cl-assessment-card rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
           <div className="flex items-center gap-3">
             <div
               className={`flex h-11 w-11 items-center justify-center rounded-xl ${riskStyles.iconPanel}`}
@@ -186,7 +186,7 @@ function Assessment({ result }) {
         </div>
       </div>
 
-      <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+      <div className="cl-assessment-card cl-factor-panel cl-factor-panel--positive mt-6 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100">
             <CheckCircle2 className="h-6 w-6 text-emerald-600" />
@@ -208,7 +208,7 @@ function Assessment({ result }) {
             positiveFactors.map((factor, index) => (
               <div
                 key={`${factor}-${index}`}
-                className="flex items-start gap-3 rounded-xl bg-emerald-50 p-4"
+                className="cl-factor-item cl-factor-item--positive flex items-start gap-3 rounded-xl bg-emerald-50 p-4"
               >
                 <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                 <p className="text-sm leading-6 text-emerald-900">{factor}</p>
@@ -222,10 +222,10 @@ function Assessment({ result }) {
         </div>
       </div>
 
-      <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+      <div className="cl-assessment-card cl-factor-panel cl-factor-panel--attention mt-6 rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100">
-            <AlertTriangle className="h-6 w-6 text-amber-600" />
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-100">
+            <AlertTriangle className="h-6 w-6 text-rose-700" />
           </div>
 
           <div>
@@ -243,10 +243,10 @@ function Assessment({ result }) {
             riskFactors.map((factor, index) => (
               <div
                 key={`${factor}-${index}`}
-                className="flex items-start gap-3 rounded-xl bg-amber-50 p-4"
+                className="cl-factor-item cl-factor-item--attention flex items-start gap-3 rounded-xl bg-rose-50 p-4"
               >
-                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
-                <p className="text-sm leading-6 text-amber-900">{factor}</p>
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" />
+                <p className="text-sm leading-6 text-rose-900">{factor}</p>
               </div>
             ))
           ) : (
@@ -257,20 +257,20 @@ function Assessment({ result }) {
         </div>
       </div>
 
-      <div className="mt-6 rounded-2xl border border-blue-200 bg-blue-50 p-6">
+      <div className="cl-assessment-note mt-6 rounded-2xl border p-6">
         <div className="flex items-start gap-3">
-          <Activity className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
+          <Activity className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
 
           <div>
-            <h3 className="font-semibold text-blue-900">
+            <h3 className="font-semibold text-slate-900">
               About This Assessment
             </h3>
-            <p className="mt-2 text-sm leading-6 text-blue-800">
+            <p className="mt-2 text-sm leading-6 text-slate-700">
               {disclaimer}
             </p>
 
             {modelInfo.version && (
-              <p className="mt-3 text-xs leading-5 text-blue-700">
+              <p className="mt-3 text-xs leading-5 text-slate-600">
                 Model version: {modelInfo.version}
                 {Number.isFinite(Number(modelInfo.testRocAuc)) &&
                   ` • Kaggle test ROC-AUC: ${Number(modelInfo.testRocAuc).toFixed(4)}`}

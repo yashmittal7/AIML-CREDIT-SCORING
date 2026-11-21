@@ -14,44 +14,43 @@ import App from './App'
 import Auth from './pages/Auth'
 import Application from './pages/Application'
 import Profile from './pages/Profile'
+import PortalSelect from './pages/PortalSelect'
+import AdminLogin from './pages/AdminLogin'
+import AdminReview from './pages/AdminReview'
+import MyApplications from './pages/MyApplications'
+
 import ProtectedRoute from './components/ProtectedRoute'
+import AdminRoute from './components/AdminRoute'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
       <Routes>
 
-        {/* Public login and signup page */}
+        {/* Portal selection */}
+        <Route path="/" element={<PortalSelect />} />
+
+        {/* Applicant authentication */}
         <Route path="/auth" element={<Auth />} />
 
-        {/* Protected pages */}
+        {/* Admin authentication */}
+        <Route path="/admin/login" element={<AdminLogin />} />
+
+        {/* Protected applicant pages */}
         <Route element={<ProtectedRoute />}>
-
           <Route path="/dashboard" element={<App />} />
-
-          <Route
-            path="/application"
-            element={<Application />}
-          />
-
-          <Route
-            path="/profile"
-            element={<Profile />}
-          />
-
+          <Route path="/application" element={<Application />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/my-applications" element={<MyApplications />} />
         </Route>
 
-        {/* Default page */}
-        <Route
-          path="/"
-          element={<Navigate to="/auth" replace />}
-        />
+        {/* Protected admin pages */}
+        <Route element={<AdminRoute />}>
+          <Route path="/admin/review" element={<AdminReview />} />
+        </Route>
 
         {/* Unknown routes */}
-        <Route
-          path="*"
-          element={<Navigate to="/auth" replace />}
-        />
+        <Route path="*" element={<Navigate to="/" replace />} />
 
       </Routes>
     </BrowserRouter>

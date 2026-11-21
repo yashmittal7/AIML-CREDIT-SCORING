@@ -1,1 +1,1394 @@
 @import "tailwindcss";
+
+/*
+  CreditLens — visual refinement v2
+  A restrained, premium financial-services theme.
+  Presentation only: no content, component structure, routes, validation,
+  application state, database calls, or ML behaviour is changed.
+*/
+
+:root {
+  color-scheme: light;
+  --cl-page: #eeede6;
+  --cl-page-deep: #e7e6dd;
+  --cl-surface: #fffdf8;
+  --cl-surface-raised: #ffffff;
+  --cl-surface-soft: #f5f3ec;
+  --cl-surface-muted: #e9e8df;
+  --cl-border: #d8d8cd;
+  --cl-border-strong: #c1c8bc;
+  --cl-text: #24312a;
+  --cl-muted: #5e6b62;
+  --cl-subtle: #778279;
+  --cl-accent: #3f604e;
+  --cl-accent-hover: #304d3d;
+  --cl-accent-deep: #263d32;
+  --cl-accent-soft: #e3ebe3;
+  --cl-accent-line: #aebdaf;
+  --cl-brass: #9a7846;
+  --cl-brass-soft: #f0e9da;
+  --cl-shadow: 0 5px 16px rgba(39, 49, 42, 0.055),
+    0 1px 2px rgba(39, 49, 42, 0.045);
+  --cl-shadow-raised: 0 12px 26px rgba(39, 49, 42, 0.085),
+    0 2px 5px rgba(39, 49, 42, 0.045);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+html {
+  background: var(--cl-page);
+}
+
+body {
+  margin: 0;
+  color: var(--cl-text);
+  background-color: var(--cl-page);
+  background-image:
+    radial-gradient(ellipse at 12% 0%, rgba(88, 113, 91, 0.075), transparent 34%),
+    radial-gradient(ellipse at 92% 18%, rgba(154, 120, 70, 0.045), transparent 30%),
+    linear-gradient(180deg, #f1f0e9 0%, var(--cl-page) 58%, #eae9e1 100%);
+  font-family: Inter, "Aptos", "Segoe UI", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Main page canvas: warm grey rather than pure white or blue-black. */
+[class~="bg-slate-950"],
+[class~="bg-[#070D1A]"] {
+  background-color: transparent !important;
+}
+
+/* Primary panels. */
+[class~="bg-slate-900"],
+[class~="bg-slate-900/80"],
+[class~="bg-slate-900/70"],
+[class~="bg-slate-900/60"],
+[class~="bg-slate-950/70"],
+[class~="bg-slate-950/50"] {
+  background-color: var(--cl-surface) !important;
+}
+
+/* Recessed panels and content wells get a slightly deeper neutral tone. */
+[class~="bg-slate-950/60"],
+[class~="bg-slate-950/80"],
+[class~="bg-slate-800/50"] {
+  background-color: var(--cl-surface-soft) !important;
+}
+
+[class~="bg-white/[0.07]"],
+[class~="bg-white/[0.05]"],
+[class~="bg-white/[0.04]"],
+[class~="bg-white/[0.03]"],
+[class~="bg-white/5"],
+[class~="bg-white/10"] {
+  background-color: #eeeee6 !important;
+}
+
+[class~="bg-slate-50"] {
+  background-color: var(--cl-surface-soft) !important;
+}
+
+/* Richer forest-green primary actions and active states. */
+[class~="bg-blue-600"],
+[class~="bg-blue-500"] {
+  background-color: var(--cl-accent) !important;
+}
+
+[class~="bg-blue-600/20"],
+[class~="bg-blue-500/20"],
+[class~="bg-blue-500/15"],
+[class~="bg-blue-500/10"],
+[class~="bg-blue-400/10"],
+[class~="bg-cyan-500/15"],
+[class~="bg-indigo-600/15"] {
+  background-color: var(--cl-accent-soft) !important;
+}
+
+[class~="text-blue-200"],
+[class~="text-blue-300"],
+[class~="text-blue-400"],
+[class~="text-cyan-300"],
+[class~="text-cyan-400"],
+[class~="text-indigo-300"],
+[class~="text-indigo-400"] {
+  color: var(--cl-accent) !important;
+}
+
+[class~="border-blue-200"],
+[class~="border-blue-400/20"],
+[class~="border-blue-400/25"],
+[class~="border-blue-400/30"],
+[class~="border-blue-400/40"],
+[class~="border-blue-400/50"],
+[class~="border-blue-500"],
+[class~="border-cyan-400/20"] {
+  border-color: var(--cl-accent-line) !important;
+}
+
+[class~="hover:bg-blue-500"]:hover,
+[class~="hover:bg-blue-600"]:hover {
+  background-color: var(--cl-accent-hover) !important;
+}
+
+[class~="hover:bg-blue-500/20"]:hover,
+[class~="hover:bg-blue-500/15"]:hover {
+  background-color: #dce6dc !important;
+}
+
+/* Keep dark green primary buttons confidently legible. */
+button[class~="bg-blue-600"],
+button[class~="bg-blue-500"],
+a[class~="bg-blue-600"],
+a[class~="bg-blue-500"] {
+  color: #fffdf8 !important;
+  border-color: var(--cl-accent) !important;
+  box-shadow: 0 3px 8px rgba(38, 61, 50, 0.16) !important;
+}
+
+button[class~="bg-blue-600"] *,
+button[class~="bg-blue-500"] *,
+a[class~="bg-blue-600"] *,
+a[class~="bg-blue-500"] * {
+  color: #fffdf8 !important;
+}
+
+button[class~="bg-blue-600"]:hover,
+button[class~="bg-blue-500"]:hover,
+a[class~="bg-blue-600"]:hover,
+a[class~="bg-blue-500"]:hover {
+  background-color: var(--cl-accent-hover) !important;
+  box-shadow: 0 5px 12px rgba(38, 61, 50, 0.2) !important;
+}
+
+/* Muted secondary actions: clearer than pale-on-pale, never shouty. */
+button[class~="border-blue-400/20"],
+a[class~="border-blue-400/20"] {
+  background-color: #e5ebe3 !important;
+  border-color: #bdcabc !important;
+  color: #355341 !important;
+}
+
+button[class~="border-blue-400/20"]:hover,
+a[class~="border-blue-400/20"]:hover {
+  background-color: #d9e3d8 !important;
+}
+
+/* General text hierarchy on light pages. */
+[class~="text-white"]:not([class~="bg-blue-600"]):not([class~="bg-blue-500"]) {
+  color: var(--cl-text) !important;
+}
+
+[class~="text-slate-100"],
+[class~="text-slate-200"] {
+  color: #344239 !important;
+}
+
+[class~="text-slate-300"] {
+  color: #4c5b50 !important;
+}
+
+[class~="text-slate-400"] {
+  color: var(--cl-muted) !important;
+}
+
+[class~="text-slate-500"] {
+  color: #68766b !important;
+}
+
+[class~="text-slate-600"] {
+  color: #7c867d !important;
+}
+
+/* Semantic statuses remain distinct and readable. */
+[class~="bg-emerald-400/10"],
+[class~="bg-emerald-500/10"],
+[class~="bg-emerald-500/20"],
+[class~="bg-emerald-100"] {
+  background-color: #e3ece4 !important;
+}
+[class~="text-emerald-300"],
+[class~="text-emerald-400"],
+[class~="text-emerald-600"],
+[class~="text-emerald-700"] {
+  color: #365c43 !important;
+}
+[class~="border-emerald-400/20"],
+[class~="border-emerald-400/30"],
+[class~="border-emerald-500/20"] {
+  border-color: #bfd1c1 !important;
+}
+
+[class~="bg-amber-400/10"],
+[class~="bg-amber-50"],
+[class~="bg-amber-100"],
+[class~="bg-yellow-500/10"] {
+  background-color: #f2ead8 !important;
+}
+[class~="text-amber-300"],
+[class~="text-amber-600"],
+[class~="text-amber-700"],
+[class~="text-amber-800"],
+[class~="text-amber-900"],
+[class~="text-yellow-300"] {
+  color: #735b2f !important;
+}
+[class~="border-amber-500/20"] {
+  border-color: #ddcfad !important;
+}
+
+[class~="bg-red-500/10"],
+[class~="bg-red-400/10"],
+[class~="bg-rose-500/10"],
+[class~="bg-rose-50"],
+[class~="bg-rose-100"] {
+  background-color: #f3e7e3 !important;
+}
+[class~="text-red-300"],
+[class~="text-rose-300"],
+[class~="text-rose-600"],
+[class~="text-rose-700"] {
+  color: #87483f !important;
+}
+[class~="border-red-500/20"],
+[class~="border-red-400/20"],
+[class~="border-rose-500/20"] {
+  border-color: #e0c4bd !important;
+}
+
+[class~="bg-orange-400/10"],
+[class~="bg-orange-500/10"] {
+  background-color: #f2e9df !important;
+}
+[class~="text-orange-300"],
+[class~="text-orange-600"] {
+  color: #825b38 !important;
+}
+
+[class~="bg-purple-400/10"],
+[class~="bg-purple-500/10"] {
+  background-color: #eee9ef !important;
+}
+[class~="text-purple-300"],
+[class~="text-purple-600"] {
+  color: #6a536f !important;
+}
+
+[class~="bg-cyan-100"],
+[class~="bg-indigo-100"],
+[class~="bg-blue-100"],
+[class~="bg-blue-50"] {
+  background-color: var(--cl-accent-soft) !important;
+}
+[class~="text-blue-600"],
+[class~="text-blue-700"],
+[class~="text-blue-800"],
+[class~="text-blue-900"],
+[class~="text-cyan-600"],
+[class~="text-indigo-600"],
+[class~="text-indigo-700"] {
+  color: var(--cl-accent) !important;
+}
+
+/* Borders, panels and quiet depth. */
+[class~="border-white/5"],
+[class~="border-white/10"],
+[class~="border-white/15"],
+[class~="border-slate-200"],
+[class~="border-slate-300"] {
+  border-color: var(--cl-border) !important;
+}
+
+[class~="border-dashed"] {
+  border-color: #c8cec3 !important;
+}
+
+[class~="bg-slate-900/60"],
+[class~="bg-slate-900/70"],
+[class~="bg-slate-900/80"] {
+  border-color: var(--cl-border) !important;
+  box-shadow: var(--cl-shadow) !important;
+}
+
+section[class*="rounded-"],
+article[class*="rounded-"] {
+  box-shadow: var(--cl-shadow) !important;
+}
+
+/* A restrained hover cue gives interactive cards a little life. */
+button[class*="transition"]:not(:disabled),
+a[class*="transition"] {
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease;
+}
+
+/* Premium institutional top bars: dark green anchors the light workspace. */
+header[class~="bg-slate-950/70"],
+header[class~="bg-slate-950/80"] {
+  background: linear-gradient(105deg, #263d32 0%, #304b3c 58%, #354f40 100%) !important;
+  border-bottom: 1px solid #536a59 !important;
+  color: #fffdf8 !important;
+  box-shadow: 0 3px 12px rgba(29, 47, 37, 0.12) !important;
+}
+
+header [class~="text-white"],
+header [class~="text-slate-100"],
+header [class~="text-slate-200"] {
+  color: #fffdf8 !important;
+}
+
+header [class~="text-slate-300"] {
+  color: #e0e7df !important;
+}
+
+header [class~="text-slate-400"],
+header [class~="text-slate-500"] {
+  color: #c1cec2 !important;
+}
+
+header [class~="text-blue-200"],
+header [class~="text-blue-300"],
+header [class~="text-blue-400"] {
+  color: #dce7d9 !important;
+}
+
+header [class~="border-white/10"],
+header [class~="border-white/15"] {
+  border-color: rgba(239, 243, 235, 0.22) !important;
+}
+
+header button[class~="bg-blue-600"],
+header button[class~="bg-blue-500"] {
+  background-color: #f4f2e9 !important;
+  border-color: #f4f2e9 !important;
+  color: #294333 !important;
+  box-shadow: none !important;
+}
+
+header button[class~="bg-blue-600"] *,
+header button[class~="bg-blue-500"] * {
+  color: #294333 !important;
+}
+
+header button[class~="bg-blue-600"]:hover,
+header button[class~="bg-blue-500"]:hover {
+  background-color: #e5e9df !important;
+}
+
+/* Give major page headings more hierarchy without changing their layout. */
+h1,
+h2 {
+  color: var(--cl-text);
+  letter-spacing: -0.025em;
+}
+
+main h1,
+main h2,
+main h3 {
+  text-wrap: balance;
+}
+
+/* Use the brass tone sparingly for eyebrow labels and metadata accents. */
+main [class~="uppercase"][class~="tracking-widest"],
+main [class~="uppercase"][class~="tracking-[0.2em]"] {
+  color: var(--cl-brass) !important;
+}
+
+/* Remove old glow and glass effects; keep the interface tactile and calm. */
+[class~="blur-3xl"],
+[class~="blur-[120px]"] {
+  display: none !important;
+}
+
+[class~="backdrop-blur-xl"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+[class~="bg-gradient-to-r"],
+[class~="bg-gradient-to-br"] {
+  background-color: var(--cl-surface-soft) !important;
+  background-image: none !important;
+}
+
+[class~="bg-clip-text"] {
+  background-color: transparent !important;
+  background-image: none !important;
+  color: var(--cl-accent) !important;
+  -webkit-text-fill-color: var(--cl-accent) !important;
+}
+
+[class~="shadow-2xl"],
+[class~="shadow-xl"],
+[class~="shadow-lg"],
+[class~="shadow-md"],
+[class~="shadow-sm"] {
+  box-shadow: var(--cl-shadow) !important;
+}
+
+/* Slightly more defined edges: still understated, less flat. */
+[class~="rounded-3xl"],
+[class~="rounded-2xl"] {
+  border-radius: 15px !important;
+}
+
+[class~="rounded-xl"] {
+  border-radius: 11px !important;
+}
+
+/* Forms: stronger field boundaries and a clearer focus ring. */
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  border: 1px solid var(--cl-border-strong) !important;
+  background-color: #fffefa !important;
+  color: var(--cl-text) !important;
+  box-shadow: inset 0 1px 2px rgba(39, 49, 42, 0.035) !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #858f85 !important;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--cl-accent) !important;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(63, 96, 78, 0.15) !important;
+}
+
+label {
+  color: #3d4c41;
+}
+
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  filter: saturate(0.65);
+}
+
+::selection {
+  background: #d6e1d5;
+  color: #24312a;
+}
+
+
+/* ================================================================
+   CreditLens visual refinement v3
+   Higher contrast, clearer hierarchy, and semantic review colours.
+   No layout, form, routing, data, or ML behaviour is changed.
+   ================================================================ */
+
+:root {
+  --cl-page: #eceee7;
+  --cl-page-deep: #e3e7de;
+  --cl-surface: #fffdf8;
+  --cl-surface-raised: #fffefa;
+  --cl-surface-soft: #f2f3ec;
+  --cl-surface-muted: #e6eae1;
+  --cl-border: #cfd7cb;
+  --cl-border-strong: #b7c4b7;
+  --cl-text: #24342a;
+  --cl-muted: #58695d;
+  --cl-subtle: #738075;
+  --cl-accent: #315640;
+  --cl-accent-hover: #254531;
+  --cl-accent-deep: #203b2d;
+  --cl-accent-soft: #dce8dc;
+  --cl-accent-line: #a9bda9;
+  --cl-brass: #8f7043;
+  --cl-brass-soft: #efe7d7;
+  --cl-shadow: 0 6px 18px rgba(34, 51, 40, 0.065),
+    0 1px 2px rgba(34, 51, 40, 0.045);
+  --cl-shadow-raised: 0 14px 30px rgba(34, 51, 40, 0.09),
+    0 3px 7px rgba(34, 51, 40, 0.045);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  color: var(--cl-text);
+  background-color: var(--cl-page);
+  background-image:
+    radial-gradient(ellipse at 10% 4%, rgba(68, 104, 77, 0.09), transparent 35%),
+    radial-gradient(ellipse at 92% 16%, rgba(150, 119, 71, 0.06), transparent 32%),
+    linear-gradient(180deg, #f1f2eb 0%, #eceee7 54%, #e7eae1 100%);
+  background-attachment: fixed;
+}
+
+/* Make the two main portal canvases feel like a designed workspace, not empty white. */
+main {
+  position: relative;
+}
+
+main > section,
+main > article,
+main > .grid > section,
+main > .grid > article {
+  border-color: var(--cl-border) !important;
+}
+
+/* Better separation between content cards and recessed information panels. */
+[class~="bg-white"],
+[class~="bg-slate-900"],
+[class~="bg-slate-900/60"],
+[class~="bg-slate-900/70"],
+[class~="bg-slate-900/80"] {
+  border-color: var(--cl-border) !important;
+}
+
+[class~="bg-slate-950/60"],
+[class~="bg-slate-950/80"],
+[class~="bg-slate-50"],
+[class~="bg-white/[0.03]"],
+[class~="bg-white/[0.04]"],
+[class~="bg-white/[0.045]"],
+[class~="bg-white/[0.05]"],
+[class~="bg-white/[0.07]"] {
+  background-color: var(--cl-surface-soft) !important;
+}
+
+[class~="border-white/5"],
+[class~="border-white/10"],
+[class~="border-white/15"],
+[class~="border-slate-200"],
+[class~="border-slate-300"] {
+  border-color: var(--cl-border) !important;
+}
+
+/* Header: clear hierarchy between the secondary nav, primary action and account control. */
+header[class~="bg-slate-950/70"],
+header[class~="bg-slate-950/80"],
+header[class~="bg-slate-950/90"] {
+  background: linear-gradient(108deg, #20392d 0%, #294735 56%, #304f3b 100%) !important;
+  border-bottom: 1px solid #536e5a !important;
+  color: #fbfaf3 !important;
+  box-shadow: 0 4px 16px rgba(25, 45, 32, 0.16) !important;
+}
+
+/* The My Applications header button was pale-on-pale in v2. Give it a legible glass outline. */
+header button[class~="border-blue-400/20"] {
+  background: rgba(250, 250, 242, 0.11) !important;
+  border: 1px solid rgba(239, 245, 233, 0.34) !important;
+  color: #fbfaf3 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+}
+
+header button[class~="border-blue-400/20"] *,
+header button[class~="border-blue-400/20"] svg {
+  color: #fbfaf3 !important;
+}
+
+header button[class~="border-blue-400/20"]:hover {
+  background: rgba(250, 250, 242, 0.18) !important;
+  border-color: rgba(250, 250, 242, 0.55) !important;
+}
+
+/* Account button stays quiet but remains readable on the deep green bar. */
+header button[class~="border-blue-400/25"] {
+  background: rgba(250, 250, 242, 0.09) !important;
+  border-color: rgba(239, 245, 233, 0.25) !important;
+  color: #fbfaf3 !important;
+}
+
+header button[class~="border-blue-400/25"] * {
+  color: #fbfaf3 !important;
+}
+
+/* Primary header action is intentionally the strongest control. */
+header button[class~="bg-white/5"] {
+  background: #f4f2e9 !important;
+  border: 1px solid #f4f2e9 !important;
+  color: #263d30 !important;
+  box-shadow: 0 2px 7px rgba(14, 31, 20, 0.12) !important;
+}
+
+header button[class~="bg-white/5"] * {
+  color: #263d30 !important;
+}
+
+header button[class~="bg-white/5"]:hover {
+  background: #e6e9df !important;
+  border-color: #e6e9df !important;
+}
+
+header button:not([role="menuitem"]) {
+  min-height: 40px;
+}
+
+/* Dropdown is a light card inside the dark header: restore dark readable text there. */
+header [role="menu"] {
+  background: #fffdf8 !important;
+  border: 1px solid #cfd7cb !important;
+  box-shadow: 0 18px 38px rgba(24, 39, 29, 0.2) !important;
+  color: var(--cl-text) !important;
+}
+
+header [role="menu"] [class~="text-white"],
+header [role="menu"] [class~="text-slate-100"],
+header [role="menu"] [class~="text-slate-200"] {
+  color: #26372c !important;
+}
+
+header [role="menu"] [class~="text-slate-300"],
+header [role="menu"] [class~="text-slate-400"],
+header [role="menu"] [class~="text-slate-500"] {
+  color: #617064 !important;
+}
+
+header [role="menu"] [class~="bg-blue-600"] {
+  background: #315640 !important;
+}
+
+header [role="menu"] [class~="bg-blue-600"] * {
+  color: #fffdf8 !important;
+}
+
+header [role="menu"] button:hover {
+  background: #edf1e9 !important;
+}
+
+/* Strong but restrained type hierarchy. */
+h1,
+h2,
+h3 {
+  color: var(--cl-text);
+}
+
+p {
+  text-wrap: pretty;
+}
+
+/* Buttons have a subtle tactile response without oversized effects. */
+button:not(:disabled),
+a[class*="transition"] {
+  transition: color 150ms ease, background-color 150ms ease,
+    border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+button:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+/* Keep the application step progress line visibly green rather than washing it out. */
+[class~="from-blue-500"][class~="via-cyan-400"][class~="to-emerald-400"] {
+  background: linear-gradient(90deg, #315640 0%, #55765e 58%, #82977a 100%) !important;
+}
+
+/* Refined form controls: warmer white, visible boundaries and stronger keyboard focus. */
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  border-color: #b9c5b8 !important;
+  background-color: #fffefa !important;
+  color: #26372c !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: #899489 !important;
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: #315640 !important;
+  box-shadow: 0 0 0 3px rgba(49, 86, 64, 0.15) !important;
+}
+
+/* Semantic colour system: positive = deeper green, caution = amber, risk = clear muted red. */
+[class~="bg-emerald-50"],
+[class~="bg-emerald-100"],
+[class~="bg-emerald-400/10"],
+[class~="bg-emerald-500/10"],
+[class~="bg-emerald-500/20"] {
+  background-color: #dce9dd !important;
+}
+
+[class~="text-emerald-900"],
+[class~="text-emerald-800"],
+[class~="text-emerald-700"],
+[class~="text-emerald-600"],
+[class~="text-emerald-500"],
+[class~="text-emerald-400"],
+[class~="text-emerald-300"] {
+  color: #285138 !important;
+}
+
+[class~="border-emerald-200"],
+[class~="border-emerald-400/20"],
+[class~="border-emerald-400/30"],
+[class~="border-emerald-500/20"] {
+  border-color: #afc7b2 !important;
+}
+
+[class~="bg-amber-50"],
+[class~="bg-amber-100"],
+[class~="bg-yellow-500/10"] {
+  background-color: #f3ead7 !important;
+}
+
+[class~="text-amber-900"],
+[class~="text-amber-800"],
+[class~="text-amber-700"],
+[class~="text-amber-600"],
+[class~="text-amber-300"],
+[class~="text-yellow-300"] {
+  color: #76592b !important;
+}
+
+[class~="border-amber-200"],
+[class~="border-amber-500/20"] {
+  border-color: #ddc99f !important;
+}
+
+[class~="bg-rose-50"],
+[class~="bg-rose-100"],
+[class~="bg-rose-500/10"],
+[class~="bg-red-50"],
+[class~="bg-red-100"],
+[class~="bg-red-400/10"],
+[class~="bg-red-500/10"] {
+  background-color: #f5e4e1 !important;
+}
+
+[class~="text-rose-900"],
+[class~="text-rose-800"],
+[class~="text-rose-700"],
+[class~="text-rose-600"],
+[class~="text-rose-300"],
+[class~="text-red-900"],
+[class~="text-red-800"],
+[class~="text-red-700"],
+[class~="text-red-600"],
+[class~="text-red-300"] {
+  color: #812f2a !important;
+}
+
+[class~="border-rose-200"],
+[class~="border-rose-400/20"],
+[class~="border-rose-500/20"],
+[class~="border-red-200"],
+[class~="border-red-400/20"],
+[class~="border-red-500/20"] {
+  border-color: #dfbcb5 !important;
+}
+
+/* High-risk status labels should be unmistakably red; low and moderate remain distinct. */
+.cl-risk-summary {
+  border: 1px solid transparent;
+  border-radius: 12px;
+}
+
+.cl-risk-summary--low {
+  background: #dce9dd !important;
+  border-color: #afc7b2 !important;
+}
+
+.cl-risk-summary--low p {
+  color: #285138 !important;
+}
+
+.cl-risk-summary--moderate {
+  background: #f3ead7 !important;
+  border-color: #ddc99f !important;
+}
+
+.cl-risk-summary--moderate p {
+  color: #76592b !important;
+}
+
+.cl-risk-summary--high {
+  background: #f5e4e1 !important;
+  border-color: #dfbcb5 !important;
+}
+
+.cl-risk-summary--high p {
+  color: #812f2a !important;
+}
+
+/* Assessment report: more deliberate hierarchy and a little more editorial structure. */
+.cl-assessment-report {
+  color: #26372c;
+}
+
+.cl-assessment-report .cl-assessment-card {
+  background: #fffefa !important;
+  border: 1px solid #d0d8cd !important;
+  border-radius: 16px !important;
+  box-shadow: 0 7px 20px rgba(35, 51, 40, 0.055) !important;
+}
+
+.cl-assessment-report .cl-score-orbit {
+  border-color: #b8ccb9 !important;
+  background: radial-gradient(circle, #fffefa 58%, #f0f4ed 59%, #f0f4ed 100%) !important;
+  box-shadow: inset 0 0 0 1px rgba(49, 86, 64, 0.05);
+}
+
+.cl-assessment-report .cl-score-fill {
+  background: linear-gradient(90deg, #294b36, #62806a) !important;
+}
+
+.cl-assessment-report .cl-factor-panel--positive {
+  border-top: 3px solid #52775a !important;
+}
+
+.cl-assessment-report .cl-factor-item--positive {
+  background: #e2ece1 !important;
+  border: 1px solid #c3d4c2 !important;
+  border-radius: 12px !important;
+}
+
+.cl-assessment-report .cl-factor-item--positive p {
+  color: #294b35 !important;
+}
+
+.cl-assessment-report .cl-factor-panel--attention {
+  border-top: 3px solid #a94b43 !important;
+}
+
+.cl-assessment-report .cl-factor-item--attention {
+  background: #f5e5e2 !important;
+  border: 1px solid #e2c1ba !important;
+  border-radius: 12px !important;
+}
+
+.cl-assessment-report .cl-factor-item--attention p {
+  color: #7e302a !important;
+}
+
+.cl-assessment-report .cl-assessment-note {
+  background: #edf1e9 !important;
+  border: 1px solid #cbd7c8 !important;
+  border-left: 4px solid #55765e !important;
+  border-radius: 13px !important;
+}
+
+/* Recessed details inside My Applications are visibly distinct from the outer card. */
+.cl-my-applications .cl-assessment-shell {
+  background: #e8ece4 !important;
+  border: 1px solid #d0d9ce !important;
+  border-radius: 15px !important;
+  padding: clamp(12px, 2vw, 22px) !important;
+}
+
+.cl-my-applications section {
+  border-color: #cdd6ca !important;
+}
+
+.cl-my-applications section > button:hover {
+  background-color: #f0f3ec !important;
+}
+
+/* Keep the high-risk badge red even when it is rendered inside the generic status badge. */
+.cl-status-high-risk,
+[class~="cl-status-high-risk"] {
+  background: #f5e4e1 !important;
+  border-color: #dfbcb5 !important;
+  color: #812f2a !important;
+}
+
+/* Slightly more visible disabled controls, without changing their behaviour. */
+button:disabled {
+  opacity: 0.58;
+}
+
+@media (max-width: 640px) {
+  body {
+    background-attachment: scroll;
+  }
+
+  .cl-assessment-report .cl-assessment-card {
+    border-radius: 13px !important;
+  }
+}
+
+/* Finishing details across the multi-step form and authentication pages. */
+[class~="bg-white/[0.03]"],
+[class~="bg-white/[0.04]"],
+[class~="bg-white/[0.045]"],
+[class~="bg-white/[0.05]"],
+[class~="bg-white/[0.07]"],
+[class~="bg-white/5"] {
+  background-color: #e7ebe3 !important;
+}
+
+[class~="bg-slate-50"] {
+  background-color: #fffefa !important;
+}
+
+/* The sign-in split panel keeps a deep institutional green identity. */
+[class~="from-blue-950/70"][class~="via-slate-950"] {
+  background: linear-gradient(145deg, #20392d 0%, #294735 58%, #344f3b 100%) !important;
+  border-color: #536e5a !important;
+  color: #fbfaf3 !important;
+}
+
+[class~="from-blue-950/70"][class~="via-slate-950"] [class~="text-white"],
+[class~="from-blue-950/70"][class~="via-slate-950"] [class~="text-slate-100"],
+[class~="from-blue-950/70"][class~="via-slate-950"] [class~="text-slate-200"] {
+  color: #fbfaf3 !important;
+}
+
+[class~="from-blue-950/70"][class~="via-slate-950"] [class~="text-slate-300"],
+[class~="from-blue-950/70"][class~="via-slate-950"] [class~="text-slate-400"],
+[class~="from-blue-950/70"][class~="via-slate-950"] [class~="text-slate-500"] {
+  color: #d3ddd2 !important;
+}
+
+[class~="from-blue-950/70"][class~="via-slate-950"] [class~="bg-white/[0.04]"],
+[class~="from-blue-950/70"][class~="via-slate-950"] [class~="bg-white/[0.05]"] {
+  background: rgba(250, 250, 242, 0.08) !important;
+  border-color: rgba(250, 250, 242, 0.18) !important;
+}
+
+/* Replace leftover rainbow callouts with muted institutional supporting tones. */
+[class~="bg-purple-50"],
+[class~="bg-purple-100"] {
+  background-color: #eeeaf0 !important;
+}
+
+[class~="text-purple-900"],
+[class~="text-purple-800"],
+[class~="text-purple-700"],
+[class~="text-purple-600"] {
+  color: #5f4d68 !important;
+}
+
+[class~="border-purple-200"] {
+  border-color: #d5cbd9 !important;
+}
+
+[class~="bg-orange-50"],
+[class~="bg-orange-100"] {
+  background-color: #f3ebdd !important;
+}
+
+[class~="text-orange-900"],
+[class~="text-orange-800"],
+[class~="text-orange-700"],
+[class~="text-orange-600"] {
+  color: #795a32 !important;
+}
+
+[class~="border-orange-200"] {
+  border-color: #dfcfb5 !important;
+}
+
+[class~="bg-cyan-50"],
+[class~="bg-cyan-100"] {
+  background-color: #e2ece6 !important;
+}
+
+[class~="text-cyan-900"],
+[class~="text-cyan-800"],
+[class~="text-cyan-700"],
+[class~="text-cyan-600"] {
+  color: #345747 !important;
+}
+
+[class~="border-cyan-200"] {
+  border-color: #c3d6ca !important;
+}
+
+[class~="bg-indigo-50"],
+[class~="bg-indigo-100"] {
+  background-color: #e7ebe6 !important;
+}
+
+[class~="text-indigo-950"],
+[class~="text-indigo-900"],
+[class~="text-indigo-800"],
+[class~="text-indigo-700"],
+[class~="text-indigo-600"] {
+  color: #405b48 !important;
+}
+
+[class~="border-indigo-200"] {
+  border-color: #cbd6ca !important;
+}
+
+/* Form steps: a clear completed/current/future state without bright blue. */
+[class~="bg-blue-500/20"],
+[class~="bg-blue-600/20"] {
+  background-color: #dce8dc !important;
+}
+
+[class~="border-blue-400/40"] {
+  border-color: #8fa98f !important;
+}
+
+[class~="text-blue-300"],
+[class~="text-blue-400"],
+[class~="text-blue-600"] {
+  color: #315640 !important;
+}
+
+/* Keep high-priority warnings crisp and unmistakable. */
+[role="alert"],
+[class~="bg-red-50"],
+[class~="bg-rose-50"] {
+  border-color: #dfbcb5;
+}
+
+/* Avoid over-expanding the page width on very large monitors. */
+@media (min-width: 1440px) {
+  main > .mx-auto.max-w-7xl,
+  main > .mx-auto.max-w-6xl {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+}
+
+/* ================================================================
+   CreditLens — admin review contrast patch (v4)
+   CSS-only presentation refinements. No JSX, behaviour, or content changes.
+   ================================================================ */
+
+:root {
+  --cl-ink-strong: #1f3026;
+  --cl-ink-body: #34483a;
+  --cl-ink-muted: #536457;
+  --cl-line-strong: #bdcbbb;
+  --cl-positive-bg: #dcebdd;
+  --cl-positive-ink: #245336;
+  --cl-positive-line: #a9c5ad;
+  --cl-caution-bg: #f5e9c8;
+  --cl-caution-ink: #684b16;
+  --cl-caution-line: #ddc994;
+  --cl-negative-bg: #f4dfdc;
+  --cl-negative-ink: #8c302b;
+  --cl-negative-line: #dcaea7;
+  --cl-neutral-bg: #e7ebe5;
+  --cl-neutral-ink: #46554a;
+  --cl-neutral-line: #c6d0c4;
+}
+
+/* Sharper everyday text on warm, light surfaces. */
+body {
+  color: var(--cl-ink-strong);
+}
+
+[class~="text-slate-400"] {
+  color: #536457 !important;
+}
+
+[class~="text-slate-500"] {
+  color: #59695d !important;
+}
+
+[class~="text-slate-600"] {
+  color: #647267 !important;
+}
+
+label,
+input,
+select,
+textarea,
+button {
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Small labels and metadata should remain readable without becoming heavy. */
+main [class~="text-xs"] {
+  font-weight: 500;
+  letter-spacing: 0.005em;
+}
+
+main p {
+  color: var(--cl-ink-body);
+}
+
+/* Make card surfaces distinct from the page canvas, especially in admin review. */
+[class~="bg-[#070D1A]"] section {
+  background-color: #fffdf8;
+  border-color: #c6d1c4 !important;
+}
+
+[class~="bg-[#070D1A]"] section > div:first-child {
+  background: #f0f2eb !important;
+}
+
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:first-child .grid.gap-3 > div {
+  background: #edf1e9 !important;
+  border: 1px solid #c9d4c6 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  min-height: 74px;
+}
+
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:first-child .grid.gap-3 > div p:first-child {
+  color: #526457 !important;
+  font-size: 0.79rem;
+  font-weight: 600;
+}
+
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:first-child .grid.gap-3 > div p:last-child {
+  color: #24372a !important;
+  font-size: 0.93rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+/* Document cards: more definition, stronger filenames and clearer notes fields. */
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:nth-child(2) .space-y-4 > div {
+  background: #f0f3ec !important;
+  border: 1px solid #c5d1c2 !important;
+  border-radius: 13px !important;
+  box-shadow: 0 2px 7px rgba(35, 55, 41, 0.045);
+}
+
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:nth-child(2) .space-y-4 > div > div:first-child p:first-child {
+  color: #263a2d !important;
+  font-size: 0.93rem;
+  font-weight: 700;
+}
+
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:nth-child(2) .space-y-4 > div > div:first-child p:not(:first-child) {
+  color: #536457 !important;
+  font-size: 0.79rem;
+  font-weight: 500;
+}
+
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:nth-child(2) .space-y-4 textarea {
+  background: #fffefa !important;
+  border: 1px solid #b8c7b7 !important;
+  color: #26382c !important;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:nth-child(2) .space-y-4 textarea::placeholder {
+  color: #647368 !important;
+  opacity: 1;
+}
+
+/* Document status badges: verified=green, in review=amber, rejected=red,
+   re-upload=warm amber, hold=neutral slate-green. */
+[class~="bg-[#070D1A]"] [class~="bg-green-500/10"] {
+  background: var(--cl-positive-bg) !important;
+}
+
+[class~="bg-[#070D1A]"] [class~="text-green-300"] {
+  color: var(--cl-positive-ink) !important;
+  font-weight: 700;
+}
+
+[class~="bg-[#070D1A]"] [class~="border-green-500/20"] {
+  border-color: var(--cl-positive-line) !important;
+}
+
+[class~="bg-[#070D1A]"] [class~="bg-cyan-500/10"],
+[class~="bg-[#070D1A]"] [class~="bg-yellow-500/10"] {
+  background: var(--cl-caution-bg) !important;
+}
+
+[class~="bg-[#070D1A]"] [class~="text-cyan-300"],
+[class~="bg-[#070D1A]"] [class~="text-yellow-300"] {
+  color: var(--cl-caution-ink) !important;
+  font-weight: 700;
+}
+
+[class~="bg-[#070D1A]"] [class~="border-cyan-500/20"] {
+  border-color: var(--cl-caution-line) !important;
+}
+
+[class~="bg-[#070D1A]"] [class~="bg-orange-500/10"] {
+  background: #f3e6d1 !important;
+}
+
+[class~="bg-[#070D1A]"] [class~="text-orange-300"] {
+  color: #79501c !important;
+  font-weight: 700;
+}
+
+[class~="bg-[#070D1A]"] [class~="border-orange-500/20"] {
+  border-color: #dfc39b !important;
+}
+
+[class~="bg-[#070D1A]"] [class~="bg-purple-500/10"] {
+  background: var(--cl-neutral-bg) !important;
+}
+
+[class~="bg-[#070D1A]"] [class~="text-purple-300"] {
+  color: var(--cl-neutral-ink) !important;
+  font-weight: 700;
+}
+
+[class~="bg-[#070D1A]"] [class~="border-purple-500/20"] {
+  border-color: var(--cl-neutral-line) !important;
+}
+
+/* Document-review action buttons follow the existing button order:
+   1 Under review, 2 Verify, 3 Rejected, 4 Reupload required, 5 On hold. */
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:nth-child(2) .space-y-4 > div .mt-3.flex.flex-wrap.gap-2 > button {
+  min-height: 40px;
+  padding: 0.58rem 0.9rem !important;
+  border-radius: 9px !important;
+  border-width: 1px !important;
+  font-size: 0.82rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.005em;
+  box-shadow: 0 1px 2px rgba(28, 43, 32, 0.05);
+}
+
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:nth-child(2) .space-y-4 > div .mt-3.flex.flex-wrap.gap-2 > button:nth-child(1) {
+  background: var(--cl-caution-bg) !important;
+  border-color: var(--cl-caution-line) !important;
+  color: var(--cl-caution-ink) !important;
+}
+
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:nth-child(2) .space-y-4 > div .mt-3.flex.flex-wrap.gap-2 > button:nth-child(2) {
+  background: #2d623e !important;
+  border-color: #2d623e !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(38, 83, 52, 0.19) !important;
+}
+
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:nth-child(2) .space-y-4 > div .mt-3.flex.flex-wrap.gap-2 > button:nth-child(3) {
+  background: #a33e38 !important;
+  border-color: #a33e38 !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px rgba(139, 48, 42, 0.15) !important;
+}
+
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:nth-child(2) .space-y-4 > div .mt-3.flex.flex-wrap.gap-2 > button:nth-child(4) {
+  background: #f3e5cd !important;
+  border-color: #ddc29b !important;
+  color: #754b19 !important;
+}
+
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:nth-child(2) .space-y-4 > div .mt-3.flex.flex-wrap.gap-2 > button:nth-child(5) {
+  background: #e6ebe5 !important;
+  border-color: #c4d0c2 !important;
+  color: #45574a !important;
+}
+
+[class~="bg-[#070D1A]"] .grid.gap-7 > div:nth-child(2) .space-y-4 > div .mt-3.flex.flex-wrap.gap-2 > button:hover:not(:disabled) {
+  filter: brightness(0.96);
+  transform: translateY(-1px);
+}
+
+/* Application decision footer: visually distinct from the body of the card. */
+[class~="bg-[#070D1A]"] section > div:last-child {
+  background: #e9eee6 !important;
+  border-top: 1px solid #c2d0bf !important;
+}
+
+[class~="bg-[#070D1A]"] section > div:last-child h4 {
+  color: #23392a !important;
+  font-size: 1rem;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+[class~="bg-[#070D1A]"] section > div:last-child p {
+  color: #4e6253 !important;
+  font-size: 0.83rem;
+  line-height: 1.5;
+}
+
+[class~="bg-[#070D1A]"] section > div:last-child .flex.flex-wrap.gap-2 > button {
+  min-height: 46px;
+  padding: 0.68rem 1rem !important;
+  border-radius: 10px !important;
+  border-width: 1px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  font-size: 0.84rem !important;
+  font-weight: 700 !important;
+  box-shadow: 0 2px 4px rgba(30, 48, 35, 0.07);
+}
+
+/* Footer decision order: 1 review, 2 approve, 3 reject, 4 hold, 5 re-upload. */
+[class~="bg-[#070D1A]"] section > div:last-child .flex.flex-wrap.gap-2 > button:nth-child(1) {
+  background: var(--cl-caution-bg) !important;
+  border-color: var(--cl-caution-line) !important;
+  color: var(--cl-caution-ink) !important;
+}
+
+[class~="bg-[#070D1A]"] section > div:last-child .flex.flex-wrap.gap-2 > button:nth-child(2) {
+  min-height: 50px;
+  padding-left: 1.15rem !important;
+  padding-right: 1.25rem !important;
+  background: #285a37 !important;
+  border-color: #285a37 !important;
+  color: #ffffff !important;
+  font-size: 0.9rem !important;
+  font-weight: 750 !important;
+  box-shadow: 0 4px 10px rgba(38, 83, 52, 0.2) !important;
+}
+
+[class~="bg-[#070D1A]"] section > div:last-child .flex.flex-wrap.gap-2 > button:nth-child(2)::before {
+  content: "✓";
+  display: inline-grid;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.17);
+  color: #ffffff;
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+[class~="bg-[#070D1A]"] section > div:last-child .flex.flex-wrap.gap-2 > button:nth-child(3) {
+  background: #a33e38 !important;
+  border-color: #a33e38 !important;
+  color: #ffffff !important;
+}
+
+[class~="bg-[#070D1A]"] section > div:last-child .flex.flex-wrap.gap-2 > button:nth-child(4) {
+  background: #e6ebe5 !important;
+  border-color: #c4d0c2 !important;
+  color: #45574a !important;
+}
+
+[class~="bg-[#070D1A]"] section > div:last-child .flex.flex-wrap.gap-2 > button:nth-child(5) {
+  background: #f3e5cd !important;
+  border-color: #ddc29b !important;
+  color: #754b19 !important;
+}
+
+[class~="bg-[#070D1A]"] section > div:last-child .flex.flex-wrap.gap-2 > button:hover:not(:disabled) {
+  filter: brightness(0.96);
+  transform: translateY(-1px);
+}
+
+/* Make the current decision and saved/verified states read confidently. */
+[class~="bg-[#070D1A]"] [class~="bg-green-500/10"],
+[class~="bg-[#070D1A]"] [class~="bg-emerald-500/10"] {
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+/* Slightly more legible compact information on narrower screens. */
+@media (max-width: 720px) {
+  [class~="bg-[#070D1A]"] section > div:last-child .flex.flex-wrap.gap-2 > button {
+    min-height: 44px;
+    padding: 0.6rem 0.78rem !important;
+  }
+}

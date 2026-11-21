@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { supabase } from '../lib/supabase'
 
 import {
   ArrowLeft,
@@ -11,9 +12,11 @@ import {
   ShieldCheck,
   Sparkles,
   Check,
+  FileText,
 } from 'lucide-react'
 
 import Review from './Review'
+import DocumentUpload from './DocumentUpload'
 import Assessment from './Assessment'
 import { getCreditAssessment } from '../services/api'
 
@@ -24,6 +27,9 @@ function Application() {
   const [assessmentResult, setAssessmentResult] = useState(null)
   const [assessmentError, setAssessmentError] = useState('')
   const [isAssessing, setIsAssessing] = useState(false)
+  const [applicationId, setApplicationId] = useState(null)
+  const [isSavingApplication, setIsSavingApplication] = useState(false)
+  const applicationSaveInProgress = useRef(false)
 
   const [formData, setFormData] = useState({
     // STEP 1
@@ -110,6 +116,12 @@ function Application() {
     },
     {
       number: 7,
+      title: 'Documents',
+      description: 'Upload proof',
+      icon: FileText,
+    },
+    {
+      number: 8,
       title: 'Assessment',
       description: 'ML result',
       icon: Sparkles,
@@ -138,17 +150,99 @@ function Application() {
       e.preventDefault()
     }
 
-    // The Review screen is step 6. Request the ML prediction before showing step 7.
+    // Step 6: Save the application in Supabase before document upload.
     if (step === 6) {
+      if (applicationSaveInProgress.current) return
+
+      setAssessmentError('')
+
+      // If the application has already been saved, reuse its ID.
+      if (applicationId) {
+        setStep(7)
+        return
+      }
+
+      applicationSaveInProgress.current = true
+      setIsSavingApplication(true)
+
+      try {
+        const {
+          data: { user },
+          error: userError,
+        } = await supabase.auth.getUser()
+
+        if (userError) throw userError
+
+        if (!user) {
+          throw new Error('Your session has expired. Please sign in again.')
+        }
+
+        const { data: savedApplication, error: saveError } =
+          await supabase
+            .from('applications')
+            .insert({
+              user_id: user.id,
+              form_data: formData,
+              status: 'submitted',
+            })
+            .select('id')
+            .single()
+
+        if (saveError) throw saveError
+
+        if (!savedApplication?.id) {
+          throw new Error('The application was saved but no application ID was returned.')
+        }
+
+        setApplicationId(savedApplication.id)
+        setStep(7)
+      } catch (error) {
+        setAssessmentError(
+          error?.message || 'Unable to save your application. Please try again.'
+        )
+      } finally {
+        applicationSaveInProgress.current = false
+        setIsSavingApplication(false)
+      }
+
+      return
+    }
+
+    // Step 7: Documents must be verified and the application
+    // must receive final admin approval before ML assessment.
+    if (step === 7) {
       if (isAssessing) return
 
       setIsAssessing(true)
       setAssessmentError('')
 
       try {
-        const result = await getCreditAssessment(formData)
+        if (!applicationId) {
+          throw new Error(
+            'Application ID is missing. Please return to the review step and submit your application again.'
+          )
+        }
+
+        // Check the latest application status before calling the backend.
+        const { data: application, error: statusError } = await supabase
+          .from('applications')
+          .select('status')
+          .eq('id', applicationId)
+          .single()
+
+        if (statusError) throw statusError
+
+        if (application.status !== 'approved') {
+          setAssessmentError(
+            'Your documents have been submitted. Your application is awaiting final administrator approval. The credit assessment will become available after approval. Please check again later.'
+          )
+          return
+        }
+
+        // The backend independently verifies ownership and approval.
+        const result = await getCreditAssessment(applicationId)
         setAssessmentResult(result)
-        setStep(7)
+        setStep(8)
       } catch (error) {
         setAssessmentError(
           error?.message ||
@@ -178,7 +272,7 @@ function Application() {
 
   const currentStep = steps[step - 1]
 
-  const progressPercentage = ((step - 1) / 6) * 100
+  const progressPercentage = ((step - 1) / 7) * 100
 
   return (
     <div className="min-h-screen bg-slate-950">
@@ -267,7 +361,7 @@ function Application() {
                   </span>
 
                   <span className="text-sm text-slate-500">
-                    / 7
+                    / 8
                   </span>
                 </div>
               </div>
@@ -371,7 +465,7 @@ function Application() {
               PROGRESS
           ===================================== */}
 
-          {step < 7 && (
+          {step < 8 && (
             <div className="mb-8">
 
               <div className="mb-2 flex items-center justify-between text-xs">
@@ -380,7 +474,7 @@ function Application() {
                 </span>
 
                 <span className="font-medium text-slate-300">
-                  {step} / 6 sections
+                  {step} / 7 sections
                 </span>
               </div>
 
@@ -1105,26 +1199,26 @@ function Application() {
               )}
 
               {/* =================================
-                  STEP 6
+                  STEP 6 - REVIEW
               ================================= */}
 
               {step === 6 && (
                 <>
-                  {isAssessing && (
-                    <div
-                      role="status"
-                      className="mb-5 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800"
-                    >
-                      Generating your assessment. Please wait...
-                    </div>
-                  )}
-
                   {assessmentError && (
                     <div
                       role="alert"
                       className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
                     >
                       {assessmentError}
+                    </div>
+                  )}
+
+                  {isSavingApplication && (
+                    <div
+                      role="status"
+                      className="mb-5 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800"
+                    >
+                      Saving your application securely...
                     </div>
                   )}
 
@@ -1137,10 +1231,42 @@ function Application() {
               )}
 
               {/* =================================
-                  STEP 7
+                  STEP 7 - DOCUMENT VERIFICATION
               ================================= */}
 
               {step === 7 && (
+                <>
+                  {assessmentError && (
+                    <div
+                      role="alert"
+                      className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
+                    >
+                      {assessmentError}
+                    </div>
+                  )}
+
+                  {isAssessing && (
+                    <div
+                      role="status"
+                      className="mb-5 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800"
+                    >
+                      Generating your assessment. Please wait...
+                    </div>
+                  )}
+
+                  <DocumentUpload
+                    applicationId={applicationId}
+                    onBack={handleBack}
+                    onContinue={handleNext}
+                  />
+                </>
+              )}
+
+              {/* =================================
+                  STEP 8 - ML ASSESSMENT
+              ================================= */}
+
+              {step === 8 && (
                 <Assessment result={assessmentResult} />
               )}
 
