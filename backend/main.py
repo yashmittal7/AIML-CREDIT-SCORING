@@ -40,13 +40,16 @@ load_dotenv(BASE_DIR / ".env")
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
-# Keep this elevated key only in backend/.env. Never expose it to the frontend.
-# SUPABASE_SECRET_KEY is the current key name; the legacy service-role
-# environment variable is accepted during migration.
+
+# Keep this elevated key only in backend environment variables.
+# Never expose it to the frontend.
 SUPABASE_SECRET_KEY = (
     os.getenv("SUPABASE_SECRET_KEY", "")
     or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
 )
+
+# Production frontend URL (will be configured after Vercel deployment).
+FRONTEND_URL = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -79,14 +82,20 @@ app = FastAPI(
     version="2.0.0",
 )
 
+# Keep local development URLs and add the deployed frontend URL.
+ALLOWED_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+]
+
+if FRONTEND_URL:
+    ALLOWED_ORIGINS.append(FRONTEND_URL)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -110,7 +119,6 @@ def get_current_user(
     A valid token returns the authenticated user's details.
     """
 
-    # Check whether the user sent a Bearer token.
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=401,
@@ -118,7 +126,6 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Check backend configuration.
     if not SUPABASE_URL or not SUPABASE_PUBLISHABLE_KEY:
         raise HTTPException(
             status_code=503,
@@ -130,7 +137,6 @@ def get_current_user(
 
     access_token = credentials.credentials
 
-    # Ask Supabase Auth to verify the access token.
     try:
         response = httpx.get(
             f"{SUPABASE_URL}/auth/v1/user",
@@ -142,8 +148,6 @@ def get_current_user(
         )
 
         if response.status_code in (401, 403):
-            # Log Supabase's response body to identify whether the token or
-            # project API key was rejected. Never log the bearer token or API key.
             print(
                 "Supabase Auth rejected request:",
                 f"HTTP {response.status_code}; response={response.text[:600]}",
@@ -158,7 +162,6 @@ def get_current_user(
             )
 
         if response.status_code != 200:
-            # Development diagnostic: log only the Supabase response, never auth tokens or API keys.
             print(
                 "Supabase Auth verification failed:",
                 f"HTTP {response.status_code}; response={response.text[:600]}",
@@ -176,12 +179,9 @@ def get_current_user(
                 detail="Invalid user information returned by Supabase.",
             )
 
-        # This ID comes from Supabase, not from the frontend.
         return {
             "id": user["id"],
             "email": user.get("email"),
-            # Kept server-side so the backend can query only this user's
-            # application through Supabase Row Level Security.
             "access_token": access_token,
         }
 
@@ -204,6 +204,7 @@ def get_approved_application_form(
     application_id: str,
     current_user: dict[str, Any],
 ) -> dict[str, Any]:
+
     """
     Fetch the applicant's saved application using their verified Supabase
     access token. Supabase RLS ensures the user can only read their own row.
@@ -236,7 +237,6 @@ def get_approved_application_form(
             )
 
         if response.status_code != 200:
-            # Development diagnostic: log only the Supabase response, never auth tokens or API keys.
             print(
                 "Supabase application lookup failed:",
                 f"HTTP {response.status_code}; response={response.text[:600]}",
@@ -291,7 +291,7 @@ def get_approved_application_form(
 
 
 # ==========================================
-# 5. HELPER FUNCTION
+# 5. SAVE ASSESSMENT RESULT
 # ==========================================
 
 def save_assessment_result(
@@ -304,12 +304,12 @@ def save_assessment_result(
     model_info: dict[str, Any],
     disclaimer: str,
 ) -> dict[str, Any]:
+
     """
     Persist one final ML result per application.
 
-    This function uses a backend-only Supabase service-role key after the
-    request user's identity, application ownership, and approval status have
-    already been checked. The key must never be sent to the browser.
+    Uses a backend-only Supabase secret key after verifying the caller's
+    identity, application ownership and approval status.
     """
 
     if not SUPABASE_SECRET_KEY:
@@ -334,13 +334,12 @@ def save_assessment_result(
     }
 
     try:
-        # New sb_secret_* keys are API keys, not JWTs, so send them only in
-        # the apikey header. Legacy service_role JWTs also use Authorization.
         request_headers = {
             "apikey": SUPABASE_SECRET_KEY,
             "Content-Type": "application/json",
             "Prefer": "resolution=merge-duplicates,return=representation",
         }
+
         if not SUPABASE_SECRET_KEY.startswith("sb_secret_"):
             request_headers["Authorization"] = (
                 f"Bearer {SUPABASE_SECRET_KEY}"
@@ -355,8 +354,6 @@ def save_assessment_result(
         )
 
         if response.status_code not in (200, 201):
-            # Development diagnostic: PostgREST returns the actionable DB/API error here.
-            # Log a short response body only; never log the secret key or request headers.
             print(
                 "Supabase assessment result save failed:",
                 f"HTTP {response.status_code}; response={response.text[:1000]}",
@@ -370,6 +367,7 @@ def save_assessment_result(
             )
 
         rows = response.json()
+
         if not isinstance(rows, list) or not rows:
             raise HTTPException(
                 status_code=503,
@@ -446,7 +444,6 @@ def make_model_features(
         )
 
     annual_income = monthly_income * 12.0
-
     loan_percent_income = loan_amount / annual_income
 
     # Map loan purpose.
@@ -787,6 +784,7 @@ def predict(
             metrics.get("test_records", 0)
         ),
     }
+
     disclaimer = (
         "Experimental demonstration only. The model was trained "
         "on a general Kaggle consumer-loan dataset, not NBCFDC "
@@ -795,8 +793,7 @@ def predict(
         "advice or a lending decision."
     )
 
-    # Save the result using the backend-only service-role key. The caller's
-    # ownership and approved application status were verified above.
+    # Save the result using the backend-only secret key.
     saved_result = save_assessment_result(
         application_id=application_id,
         score=score,
