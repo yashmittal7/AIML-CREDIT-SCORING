@@ -26,6 +26,8 @@ const DOCUMENT_LABELS = {
   income_proof: 'Income Proof',
   bank_statement: 'Bank Statement',
   loan_statement: 'Existing Loan Statement',
+  current_loan_statement: 'Current Loan Statement',
+  previous_loan_statement: 'Previous / Repaid Loan Statement',
   business_proof: 'Business Proof',
   other: 'Other Document',
 }
@@ -91,6 +93,233 @@ function toAssessmentResult(row) {
     modelInfo: row.model_info || {},
     disclaimer: row.disclaimer || '',
   }
+}
+
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+function reportValue(value) {
+  if (value === null || value === undefined || value === '') return 'Not provided'
+  if (value === 'yes') return 'Yes'
+  if (value === 'no') return 'No'
+  return formatLabel(value)
+}
+
+function formatReportMoney(value) {
+  if (value === null || value === undefined || value === '') return 'Not provided'
+  const amount = Number(String(value).replace(/[₹,\s]/g, ''))
+  if (!Number.isFinite(amount)) return String(value)
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(amount)
+}
+
+function maskAccountNumber(value) {
+  const raw = String(value || '').trim()
+  if (!raw) return 'Not provided'
+  const compact = raw.replace(/\s/g, '')
+  if (compact.length <= 4) return `••••${compact}`
+  return `••••••••${compact.slice(-4)}`
+}
+
+function reportTable(rows) {
+  return rows.map(([label, value]) => `
+    <tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value)}</td></tr>
+  `).join('')
+}
+
+function openCreditAssessmentReport(application) {
+  const assessment = application.assessment
+  if (!assessment) return false
+
+  const form = application.form_data || {}
+  const documents = application.documents || []
+  const score = Number(assessment.credit_score)
+  const maxScore = Number(assessment.max_score) || 900
+  const defaultProbability = Number(assessment.default_probability)
+  const modelInfo = assessment.model_info || {}
+  const reportReference = `CL-CAR-${String(application.id).slice(0, 8).toUpperCase()}`
+  const generatedAt = new Date().toLocaleString('en-IN', {
+    dateStyle: 'long',
+    timeStyle: 'short',
+  })
+
+  const personalRows = [
+    ['Applicant name', form.fullName],
+    ['Email address', application.applicantEmail],
+    ['Mobile number', form.mobileNumber],
+    ['Age', form.age],
+    ['Gender', form.gender],
+    ['State', form.state],
+    ['District', form.district],
+    ['Occupation / work category', form.occupation || form.livelihoodType],
+    ['Livelihood / activity', form.livelihoodType],
+    ['Bank account number', maskAccountNumber(form.bankAccount || form.bankAccountNumber || form.accountNumber)],
+  ]
+
+  const financialRows = [
+    ['Monthly household income', formatReportMoney(form.monthlyIncome || form.businessIncome)],
+    ['Monthly household expenses', formatReportMoney(form.monthlyExpenses)],
+    ['Monthly savings', formatReportMoney(form.savings)],
+    ['Income source', reportValue(form.incomeSource)],
+    ['Income stability', reportValue(form.incomeStability)],
+    ['Number of dependents', reportValue(form.dependents)],
+  ]
+
+  const loanRows = [
+    ['Requested loan amount', formatReportMoney(form.loanAmount)],
+    ['Loan purpose', reportValue(form.loanPurpose)],
+    ['Proposed activity', reportValue(form.proposedActivity)],
+    ['Existing active loan', reportValue(form.hasActiveLoan)],
+    ['Previously repaid loans', reportValue(form.hasRepaidPreviousLoans)],
+    ['Outstanding loan amount', formatReportMoney(form.outstandingDebt)],
+    ['Repayment behaviour', reportValue(form.repaymentBehaviour)],
+    ['Missed payments', reportValue(form.missedPayments)],
+    ['Current overdue', reportValue(form.currentOverdue)],
+  ]
+
+  const documentsHtml = documents.length
+    ? documents.map((doc, index) => `
+        <tr>
+          <td>${index + 1}</td>
+          <td>${escapeHtml(DOCUMENT_LABELS[doc.document_type] || formatLabel(doc.document_type))}</td>
+          <td>${escapeHtml(doc.original_filename || 'File name unavailable')}</td>
+          <td>${escapeHtml(formatDate(doc.created_at))}</td>
+          <td><span class="status">${escapeHtml(formatLabel(doc.verification_status || 'pending'))}</span></td>
+        </tr>
+      `).join('')
+    : '<tr><td colspan="5">No document submission records were found for this application.</td></tr>'
+
+  const factorList = (items) => Array.isArray(items) && items.length
+    ? `<ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`
+    : '<p class="muted">No factors were returned by the model.</p>'
+
+  const reportHtml = `<!doctype html>
+  <html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CreditLens Alternative Credit Assessment Report</title>
+    <style>
+      @page { size: A4; margin: 15mm; }
+      * { box-sizing: border-box; }
+      body { margin: 0; color: #172033; font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; line-height: 1.45; }
+      .top { border-bottom: 3px solid #173f76; padding-bottom: 14px; margin-bottom: 18px; }
+      .brand { color: #173f76; font-weight: 800; font-size: 17px; letter-spacing: .3px; }
+      .tagline { color: #52637b; font-size: 9px; margin-top: 3px; }
+      h1 { font-size: 21px; margin: 17px 0 5px; color: #102b50; }
+      .subtitle { color: #5c6879; font-size: 10px; }
+      .meta { display: flex; justify-content: space-between; gap: 20px; margin-top: 13px; color: #52637b; font-size: 9px; }
+      .score-panel { display: flex; gap: 15px; align-items: center; border: 1px solid #cbd8e8; background: #f3f7fc; padding: 14px; border-radius: 8px; margin: 16px 0; }
+      .score { min-width: 105px; color: #173f76; font-size: 29px; font-weight: 800; }
+      .score small { display: block; font-size: 9px; font-weight: 500; color: #64748b; }
+      .score-detail { flex: 1; }
+      .score-detail strong { color: #172033; }
+      .notice { border-left: 4px solid #c47b12; background: #fff8e8; padding: 10px 12px; margin: 14px 0; color: #62420d; font-size: 9px; }
+      h2 { color: #173f76; font-size: 12px; margin: 20px 0 7px; padding-bottom: 5px; border-bottom: 1px solid #dce3ec; text-transform: uppercase; letter-spacing: .45px; }
+      table { width: 100%; border-collapse: collapse; margin: 6px 0 12px; page-break-inside: auto; }
+      tr { page-break-inside: avoid; page-break-after: auto; }
+      th, td { text-align: left; padding: 6px 8px; border: 1px solid #e0e6ee; vertical-align: top; }
+      th { width: 34%; color: #48566b; background: #f6f8fb; font-weight: 600; }
+      td { overflow-wrap: anywhere; }
+      .docs th { width: auto; }
+      .status { display: inline-block; border-radius: 20px; background: #eef2f7; padding: 2px 7px; font-size: 8px; }
+      .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+      ul { margin: 7px 0 13px; padding-left: 17px; }
+      li { margin: 4px 0; }
+      .muted { color: #64748b; }
+      .footer { margin-top: 22px; padding-top: 9px; border-top: 1px solid #dce3ec; font-size: 8px; color: #657286; }
+      .print-hint { margin: 12px 0; color: #52637b; font-size: 9px; }
+      @media screen { body { max-width: 850px; margin: 24px auto; padding: 0 26px 32px; } }
+      @media print { .print-hint { display: none; } }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">BENEFICIARY CREDIT SCORING</div>
+      <div class="tagline">Income Verification Layer for Direct Digital Lending</div>
+      <h1>Alternative Credit Assessment Report</h1>
+      <div class="subtitle">Applicant profile, model-generated assessment and document verification register</div>
+      <div class="meta"><span>Report reference: <strong>${escapeHtml(reportReference)}</strong></span><span>Generated: ${escapeHtml(generatedAt)}</span></div>
+    </header>
+
+    <section class="score-panel">
+      <div class="score">${Number.isFinite(score) ? escapeHtml(score) : 'N/A'}<small>CreditLens score / ${escapeHtml(maxScore)}</small></div>
+      <div class="score-detail">
+        <div><strong>Risk category:</strong> ${escapeHtml(assessment.risk_category || 'Not available')}</div>
+        <div><strong>Estimated default probability:</strong> ${Number.isFinite(defaultProbability) ? `${escapeHtml(defaultProbability.toFixed(1))}%` : 'Not available'}</div>
+        <div><strong>Assessment generated:</strong> ${escapeHtml(formatDate(assessment.created_at))}</div>
+        <div><strong>Model version:</strong> ${escapeHtml(modelInfo.version || 'Not available')}</div>
+      </div>
+    </section>
+
+    <div class="notice"><strong>Important classification:</strong> This is a CreditLens experimental alternative-data assessment. It is NOT a TransUnion CIBIL score, NOT a credit bureau report, and NOT a loan sanction or eligibility decision. The underlying model was trained on a general Kaggle consumer-loan dataset and has not been validated on NBCFDC beneficiary records. A lender may independently decide whether to consider this report as supplementary information.</div>
+
+    <h2>1. Applicant and application details</h2>
+    <table>${reportTable([
+      ['Application reference', application.id],
+      ['Applicant name', form.fullName],
+      ['Email address', application.applicantEmail],
+      ['Mobile number', form.mobileNumber],
+      ['Age', form.age],
+      ['Gender', form.gender],
+      ['State', form.state],
+      ['District', form.district],
+      ['Occupation / work category', form.occupation || form.livelihoodType],
+      ['Livelihood / activity', form.livelihoodType],
+      ['Bank account number (masked)', maskAccountNumber(form.bankAccount || form.bankAccountNumber || form.accountNumber)],
+      ['Application status', formatLabel(application.status)],
+      ['Application submitted', formatDate(application.created_at)],
+    ])}</table>
+
+    <h2>2. Household and financial profile</h2>
+    <table>${reportTable(financialRows)}</table>
+
+    <h2>3. Loan and repayment profile</h2>
+    <table>${reportTable(loanRows)}</table>
+
+    <h2>4. Model assessment indicators</h2>
+    <div class="two">
+      <div><strong>Positive profile indicators</strong>${factorList(assessment.positive_factors)}</div>
+      <div><strong>Factors requiring attention</strong>${factorList(assessment.risk_factors)}</div>
+    </div>
+
+    <h2>5. Document submission and verification register</h2>
+    <table class="docs">
+      <thead><tr><th>#</th><th>Document type</th><th>File name</th><th>Uploaded on</th><th>Verification status</th></tr></thead>
+      <tbody>${documentsHtml}</tbody>
+    </table>
+    <p class="muted">This register lists document submissions and their recorded verification status. The underlying document files are not embedded in this report. They must be shared separately through a secure, authorized lender channel where required.</p>
+
+    <h2>6. Methodology and limitations</h2>
+    <p>${escapeHtml(assessment.disclaimer || 'This is an experimental model output based on application information supplied by the applicant.')}</p>
+    <p>This score is generated from CreditLens model inputs and is not drawn from a credit bureau database. It does not represent repayment history collected across banks, NBFCs or credit card issuers. It must not be described or submitted as an official CIBIL / CIC score.</p>
+    <p>The receiving institution must independently perform KYC, verify source documents, obtain any required credit bureau information through its authorized channels, assess repayment capacity and make its own lending decision.</p>
+
+    <div class="footer">
+      Generated electronically by CreditLens · ${escapeHtml(reportReference)}<br />
+      Confidential applicant information. Share only with the applicant's authorization and through a secure channel. This report is a prototype assessment summary and is not an official credit information report.
+    </div>
+    <p class="print-hint">To save this report as a PDF, choose “Save as PDF” in your browser's print dialog.</p>
+    <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 450); });</script>
+  </body>
+  </html>`
+
+  const reportWindow = window.open('', '_blank')
+  if (!reportWindow) return false
+  reportWindow.document.open()
+  reportWindow.document.write(reportHtml)
+  reportWindow.document.close()
+  return true
 }
 
 function MyApplications() {
@@ -175,6 +404,7 @@ function MyApplications() {
       setApplications(
         applicationRows.map((application) => ({
           ...application,
+          applicantEmail: user.email || '',
           documents: documentsByApplication[application.id] || [],
           assessment: assessmentsByApplication[application.id] || null,
         }))
@@ -372,6 +602,32 @@ function MyApplications() {
                     </span>
                   </button>
 
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/5 px-5 py-3 sm:px-6">
+                    <p className="text-xs text-slate-500">
+                      Need to correct a document or respond to a re-upload request?
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/my-applications/${application.id}/documents`)}
+                        disabled={application.status === 'approved'}
+                        className="inline-flex items-center gap-2 rounded-lg border border-blue-400/20 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-300 transition hover:bg-blue-500/15 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <FileText className="h-3.5 w-3.5" />
+                        {application.status === 'approved' ? 'Documents locked after approval' : 'Manage / re-upload documents'}
+                      </button>
+                      {application.assessment && (
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/lending-options/${application.id}`)}
+                          className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500"
+                        >
+                          Explore Lending Options
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
                   {isExpanded && (
                     <div className="border-t border-white/10 p-5 sm:p-6">
                       <div className="grid gap-6 lg:grid-cols-2">
@@ -466,13 +722,26 @@ function MyApplications() {
                                 <p className="text-sm text-slate-400">
                                   Estimated default probability: <strong className="text-slate-200">{assessmentResult.defaultProbability.toFixed(1)}%</strong>
                                 </p>
-                                <button
-                                  type="button"
-                                  onClick={() => toggleAssessment(application.id)}
-                                  className="rounded-lg border border-blue-400/20 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-300 hover:bg-blue-500/15"
-                                >
-                                  {isAssessmentVisible ? 'Hide full assessment' : 'View full assessment'}
-                                </button>
+                                <div className="flex flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => toggleAssessment(application.id)}
+                                    className="rounded-lg border border-blue-400/20 bg-blue-500/10 px-3 py-2 text-xs font-semibold text-blue-300 hover:bg-blue-500/15"
+                                  >
+                                    {isAssessmentVisible ? 'Hide full assessment' : 'View full assessment'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const opened = openCreditAssessmentReport(application)
+                                      if (!opened) setError('Your browser blocked the report window. Allow pop-ups for this local site and try again.')
+                                    }}
+                                    className="inline-flex items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/15"
+                                  >
+                                    <FileText className="h-3.5 w-3.5" />
+                                    Generate report / Save PDF
+                                  </button>
+                                </div>
                               </div>
                             ) : (
                               <>
@@ -496,7 +765,7 @@ function MyApplications() {
 
                       {assessmentResult && isAssessmentVisible && application.status === 'approved' && (
                         <div className="cl-assessment-shell mt-6 rounded-2xl bg-slate-100 p-3 sm:p-5">
-                          <Assessment result={assessmentResult} />
+                          <Assessment result={assessmentResult} applicationId={application.id} />
                         </div>
                       )}
                     </div>

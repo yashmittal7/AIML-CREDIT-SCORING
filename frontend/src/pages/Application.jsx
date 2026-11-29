@@ -1384,7 +1384,7 @@ function Application() {
               ================================= */}
 
               {step === 8 && (
-                <Assessment result={assessmentResult} />
+                <Assessment result={assessmentResult} applicationId={applicationId} />
               )}
 
             </div>

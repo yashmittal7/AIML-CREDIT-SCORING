@@ -1,12 +1,15 @@
+import { useNavigate } from 'react-router-dom'
 import {
   Activity,
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   CircleGauge,
   ShieldCheck,
 } from 'lucide-react'
 
-function Assessment({ result }) {
+function Assessment({ result, applicationId }) {
+  const navigate = useNavigate()
   // The result is returned by the Python /predict API.
   // Do not show made-up scores if the API has not returned a result.
   if (!result) {
@@ -84,7 +87,7 @@ function Assessment({ result }) {
     <div className="cl-assessment-report">
       <div className="mb-8 cl-assessment-intro">
         <p className="text-sm font-semibold uppercase tracking-wide text-blue-600">
-          Step 7 of 7
+          Credit assessment generated
         </p>
 
         <h2 className="mt-2 text-3xl font-bold text-slate-900">
@@ -282,6 +285,29 @@ function Assessment({ result }) {
           </div>
         </div>
       </div>
+
+      {applicationId && (
+        <div className="mt-7 rounded-2xl border border-blue-200 bg-gradient-to-r from-slate-950 to-blue-950 p-6 text-white shadow-sm sm:p-8">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-300">
+                Next step
+              </p>
+              <h3 className="mt-2 text-2xl font-bold">Explore Lending Options</h3>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-300">
+                Apply through the official NBCFDC route, choose a listed partner institution, or view a programme-based bank recommendation.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate(`/lending-options/${applicationId}`)}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-blue-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-blue-400"
+            >
+              Explore options <ArrowRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

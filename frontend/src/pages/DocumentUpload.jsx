@@ -28,21 +28,55 @@ const ALLOWED_TYPES = [
 const BASE_DOCUMENTS = [
   {
     type: 'pan_card',
-    title: 'PAN Card',
-    description: 'Upload a clear PAN card image or PDF.',
-    note: 'Make sure the name and PAN details are readable.',
+    title: 'PAN Card (or Form 60 where accepted by the selected lender)',
+    description: 'Upload your PAN card. If you do not have PAN, upload Form 60 only where the selected lender accepts it.',
+    note: 'PAN can help a regulated lender match your identity with credit-bureau records, but CreditLens does not itself access or verify bureau data.',
+    required: true,
   },
   {
     type: 'identity_address_proof',
-    title: 'Identity / Address Proof',
-    description: 'Upload masked Aadhaar or another accepted identity document.',
-    note: 'Do not upload an unmasked Aadhaar copy.',
+    title: 'Identity and Address Proof',
+    description: 'Upload masked Aadhaar, or another RBI-recognised Officially Valid Document such as passport, driving licence, voter ID, NREGA job card or NPR letter.',
+    note: 'Masked Aadhaar is preferred but not the only accepted option. Do not upload an unmasked Aadhaar copy. If the document shows an old address, include valid current-address support in the same PDF.',
+    required: true,
   },
   {
     type: 'income_proof',
-    title: 'Income Verification',
-    description: 'Upload a salary slip, bank statement or suitable income evidence.',
-    note: 'Self-employed and agricultural applicants can provide suitable business or agricultural income records.',
+    title: 'Income Eligibility Proof (one accepted document)',
+    description: 'Upload a State/District Government income certificate, or an AAY/BPL card, or a self-certified annual family-income certificate endorsed by the relevant Gazetted Officer. For a bank channel-partner route, a Branch Manager endorsement may be accepted where the scheme permits.',
+    note: 'NBCFDC publishes these as alternative ways to establish its income criteria. Check the selected scheme/channel partner for any additional conditions.',
+    required: true,
+  },
+  {
+    type: 'bank_statement',
+    title: 'Six-Month Bank / Jan-Dhan Account Statement',
+    description: 'Upload a statement covering the most recent six months. A PM Jan-Dhan account statement or passbook transaction pages are accepted for this CreditLens MVP.',
+    note: 'You may combine monthly statements or passbook transaction pages into one PDF. This is a CreditLens assessment requirement, not a universal RBI document mandate. Retain transaction details; mask all but the last four digits of the account number where possible.',
+    required: true,
+  },
+]
+
+const OPTIONAL_DOCUMENTS = [
+  {
+    type: 'ration_card',
+    title: 'Ration Card / AAY / BPL Card (Additional Copy)',
+    description: 'Optional supporting document. Skip this if you already uploaded the same AAY/BPL card as your required Income Eligibility Proof.',
+    note: 'AAY/BPL cards may be used as an alternative income-eligibility proof under NBCFDC published guidance; they are not required in addition to another accepted income certificate.',
+    required: false,
+  },
+  {
+    type: 'land_record',
+    title: 'Land / Property Ownership Record',
+    description: 'Optional. Upload only if available and relevant to the application or requested by the selected lender.',
+    note: 'Applicants without land or property can skip this. Land ownership is not a universal requirement and does not by itself prove repayment capacity.',
+    required: false,
+  },
+  {
+    type: 'other',
+    title: 'Additional Income / Livelihood Supporting Record',
+    description: 'Optional supporting material such as self-declared income notes, business or agricultural sales records, work orders or other livelihood evidence.',
+    note: 'Your self-declared income and livelihood details are already recorded in the application form. Upload additional evidence only if you have it or a reviewer asks for it.',
+    required: false,
   },
 ]
 
@@ -70,17 +104,21 @@ const STATUS_LABELS = {
   on_hold: 'On hold',
 }
 
+function isAffirmative(value) {
+  return value === true || ['yes', 'true', '1', 'y'].includes(String(value ?? '').trim().toLowerCase())
+}
+
 function getRequiredDocuments(formData = {}) {
   const documents = BASE_DOCUMENTS.map((document) => ({
     ...document,
     required: true,
   }))
 
-  if (formData.hasActiveLoan === 'yes') {
+  if (isAffirmative(formData.hasActiveLoan ?? formData.has_active_loan)) {
     documents.push({ ...CURRENT_LOAN_DOCUMENT, required: true })
   }
 
-  if (formData.hasRepaidPreviousLoans === 'yes') {
+  if (isAffirmative(formData.hasRepaidPreviousLoans ?? formData.has_repaid_previous_loans)) {
     documents.push({ ...PREVIOUS_LOAN_DOCUMENT, required: true })
   }
 
@@ -101,6 +139,8 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
     () => getRequiredDocuments(formData),
     [formData]
   )
+
+  const optionalDocuments = OPTIONAL_DOCUMENTS
 
   const loadDocuments = useCallback(async () => {
     if (!applicationId) {
@@ -131,16 +171,28 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
     if (documentsError) throw documentsError
 
     const latestDocuments = {}
+    const conditionalLoanRequirements = documents
+      .filter((document) => ['current_loan_statement', 'previous_loan_statement'].includes(document.type))
 
     for (const document of data || []) {
-      if (!latestDocuments[document.document_type]) {
-        latestDocuments[document.document_type] = document
+      let type = document.document_type
+      // Older CreditLens submissions used one generic loan_statement type.
+      // Reuse it for a single current conditional requirement so applicants
+      // are not forced to upload the same statement again after an upgrade.
+      if (
+        type === 'loan_statement' &&
+        conditionalLoanRequirements.length === 1
+      ) {
+        type = conditionalLoanRequirements[0].type
+      }
+      if (!latestDocuments[type]) {
+        latestDocuments[type] = document
       }
     }
 
     setSubmittedDocs(latestDocuments)
     return latestDocuments
-  }, [applicationId])
+  }, [applicationId, documents])
 
   useEffect(() => {
     let active = true
@@ -369,6 +421,95 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
     await onContinue()
   }
 
+  function renderDocumentCard(document) {
+    const selectedFile = selectedFiles[document.type]
+    const existingDocument = submittedDocs[document.type]
+    const status = existingDocument?.verification_status
+    const statusColor =
+      status === 'verified'
+        ? 'bg-emerald-50 text-emerald-700'
+        : status === 'rejected'
+          ? 'bg-red-50 text-red-700'
+          : status === 'reupload_required'
+            ? 'bg-orange-50 text-orange-700'
+            : 'bg-amber-50 text-amber-700'
+
+    return (
+      <div
+        key={document.type}
+        className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
+      >
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
+              <FileText className="h-5 w-5" />
+            </div>
+            <div>
+              <h3 className="font-semibold text-slate-900">
+                {document.title}
+                <span className={`ml-2 text-xs font-medium ${document.required ? 'text-red-500' : 'text-slate-500'}`}>
+                  {document.required ? 'Required' : 'Optional'}
+                </span>
+              </h3>
+              <p className="mt-1 text-sm leading-6 text-slate-600">{document.description}</p>
+              <p className="mt-2 text-xs leading-5 text-slate-500">{document.note}</p>
+            </div>
+          </div>
+
+          {existingDocument && (
+            <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${statusColor}`}>
+              {status === 'verified'
+                ? <CheckCircle2 className="h-3.5 w-3.5" />
+                : status === 'rejected'
+                  ? <XCircle className="h-3.5 w-3.5" />
+                  : <Clock className="h-3.5 w-3.5" />
+              }
+              {STATUS_LABELS[status] || 'Pending review'}
+            </span>
+          )}
+        </div>
+
+        {existingDocument?.reviewer_notes && (
+          <div className="mt-4 rounded-xl border border-orange-100 bg-orange-50 p-3">
+            <p className="text-xs font-semibold text-orange-800">Reviewer feedback</p>
+            <p className="mt-1 text-sm text-orange-700">{existingDocument.reviewer_notes}</p>
+          </div>
+        )}
+
+        {selectedFile && (
+          <div className="mt-4 flex items-center gap-2 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">
+            <FileText className="h-4 w-4 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{selectedFile.name}</span>
+            <span className="shrink-0 text-xs">{(selectedFile.size / (1024 * 1024)).toFixed(2)} MB</span>
+          </div>
+        )}
+
+        {!selectedFile && existingDocument && (
+          <div className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+            Submitted file: {existingDocument.original_filename}
+          </div>
+        )}
+
+        <div className="mt-5">
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-4 text-sm font-semibold text-slate-700 transition hover:border-blue-400 hover:bg-blue-50">
+            <UploadCloud className="h-5 w-5 text-blue-600" />
+            {existingDocument ? 'Choose replacement document' : 'Choose document to upload'}
+            <input
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+              className="hidden"
+              disabled={uploading}
+              onChange={(event) => {
+                handleFileChange(document.type, event.target.files?.[0])
+                event.target.value = ''
+              }}
+            />
+          </label>
+        </div>
+      </div>
+    )
+  }
+
   if (loading) {
     return (
       <div className="flex min-h-64 items-center justify-center">
@@ -395,8 +536,7 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
             Document Verification
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600">
-            Upload the documents relevant to your application. Required documents
-            depend on whether you currently have active loans or have repaid loans.
+            Four core document categories are required for this CreditLens assessment. Choose an accepted alternative where shown. Supporting documents such as ration cards and land records are optional; loan statements are requested only when your application declares relevant borrowing.
           </p>
         </div>
       </div>
@@ -430,11 +570,12 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
         </p>
       </div>
 
-      {formData?.hasPreviousLoan === 'no' && (
-        <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-          You reported no previous loans. No current or previous loan statement is required.
-        </div>
-      )}
+      {!isAffirmative(formData.hasActiveLoan ?? formData.has_active_loan) &&
+        !isAffirmative(formData.hasRepaidPreviousLoans ?? formData.has_repaid_previous_loans) && (
+          <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+            You reported no active or previously repaid loans. Loan statements are not required; you can skip those sections.
+          </div>
+        )}
 
       {error && (
         <div role="alert" className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
@@ -450,105 +591,20 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
         </div>
       )}
 
+      <div className="mb-4">
+        <h3 className="text-sm font-bold uppercase tracking-wide text-slate-700">Required documents</h3>
+        <p className="mt-1 text-xs text-slate-500">All required categories must be uploaded and verified before assessment.</p>
+      </div>
       <div className="space-y-5">
-        {documents.map((document) => {
-          const selectedFile = selectedFiles[document.type]
-          const existingDocument = submittedDocs[document.type]
-          const status = existingDocument?.verification_status
-          const statusColor =
-            status === 'verified'
-              ? 'bg-emerald-50 text-emerald-700'
-              : status === 'rejected'
-                ? 'bg-red-50 text-red-700'
-                : status === 'reupload_required'
-                  ? 'bg-orange-50 text-orange-700'
-                  : 'bg-amber-50 text-amber-700'
+        {documents.map(renderDocumentCard)}
+      </div>
 
-          return (
-            <div
-              key={document.type}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
-            >
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
-                    <FileText className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-slate-900">
-                      {document.title}
-                      <span className="ml-2 text-xs font-medium text-red-500">
-                        Required
-                      </span>
-                    </h3>
-                    <p className="mt-1 text-sm leading-6 text-slate-600">
-                      {document.description}
-                    </p>
-                    <p className="mt-2 text-xs leading-5 text-slate-500">
-                      {document.note}
-                    </p>
-                  </div>
-                </div>
-
-                {existingDocument && (
-                  <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${statusColor}`}>
-                    {status === 'verified'
-                      ? <CheckCircle2 className="h-3.5 w-3.5" />
-                      : status === 'rejected'
-                        ? <XCircle className="h-3.5 w-3.5" />
-                        : <Clock className="h-3.5 w-3.5" />
-                    }
-                    {STATUS_LABELS[status] || 'Pending review'}
-                  </span>
-                )}
-              </div>
-
-              {existingDocument?.reviewer_notes && (
-                <div className="mt-4 rounded-xl border border-orange-100 bg-orange-50 p-3">
-                  <p className="text-xs font-semibold text-orange-800">
-                    Reviewer feedback
-                  </p>
-                  <p className="mt-1 text-sm text-orange-700">
-                    {existingDocument.reviewer_notes}
-                  </p>
-                </div>
-              )}
-
-              {selectedFile && (
-                <div className="mt-4 flex items-center gap-2 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">
-                  <FileText className="h-4 w-4 shrink-0" />
-                  <span className="min-w-0 flex-1 truncate">{selectedFile.name}</span>
-                  <span className="shrink-0 text-xs">
-                    {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
-                  </span>
-                </div>
-              )}
-
-              {!selectedFile && existingDocument && (
-                <div className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-                  Submitted file: {existingDocument.original_filename}
-                </div>
-              )}
-
-              <div className="mt-5">
-                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-4 text-sm font-semibold text-slate-700 transition hover:border-blue-400 hover:bg-blue-50">
-                  <UploadCloud className="h-5 w-5 text-blue-600" />
-                  {existingDocument ? 'Choose replacement document' : 'Choose document to upload'}
-                  <input
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                    className="hidden"
-                    disabled={uploading}
-                    onChange={(event) => {
-                      handleFileChange(document.type, event.target.files?.[0])
-                      event.target.value = ''
-                    }}
-                  />
-                </label>
-              </div>
-            </div>
-          )
-        })}
+      <div className="mt-9 rounded-2xl border border-slate-200 bg-slate-50 p-5">
+        <h3 className="text-sm font-bold uppercase tracking-wide text-slate-700">Optional supporting documents</h3>
+        <p className="mt-1 mb-5 text-xs leading-5 text-slate-500">You may skip any or all of these. They do not block application submission or admin approval. If an AAY/BPL card is being used as your income-eligibility proof, upload it in the required Income Eligibility Proof field; do not upload the same card twice.</p>
+        <div className="space-y-5">
+          {optionalDocuments.map(renderDocumentCard)}
+        </div>
       </div>
 
       <div className="mt-7 rounded-2xl border border-slate-200 bg-slate-50 p-5">
@@ -559,10 +615,10 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
               Your documents are stored privately
             </p>
             <p className="mt-1 text-xs leading-6 text-slate-600">
-              Only the applicant and authorized reviewers can access documents
-              through the platform's private storage permissions. Documents are
-              manually reviewed and are not automatically authenticated. Do not
-              upload an unmasked Aadhaar copy.
+              Only the applicant and authorised reviewers should access these files through private storage permissions. Identity, PAN and bank records are sensitive: share them with a lender only after reviewing the disclosure and giving explicit consent. Documents are manually reviewed and are not automatically authenticated. Upload masked Aadhaar only; never upload an unmasked Aadhaar copy.
+            </p>
+            <p className="mt-2 text-xs leading-6 text-slate-600">
+              A six-month bank/Jan-Dhan statement is required by this CreditLens MVP for cash-flow assessment; this is not represented as a universal RBI mandate. Ration/AAY/BPL and land records are optional unless you choose an accepted AAY/BPL card as the income-eligibility proof.
             </p>
             <p className="mt-2 text-xs text-slate-500">
               Accepted formats: PDF, JPG and PNG. Maximum size: 5 MB per file.

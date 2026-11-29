@@ -18,6 +18,8 @@ import PortalSelect from './pages/PortalSelect'
 import AdminLogin from './pages/AdminLogin'
 import AdminReview from './pages/AdminReview'
 import MyApplications from './pages/MyApplications'
+import ManageDocuments from './pages/ManageDocuments'
+import LendingOptions from './pages/LendingOptions'
 
 import ProtectedRoute from './components/ProtectedRoute'
 import AdminRoute from './components/AdminRoute'
@@ -42,6 +44,8 @@ createRoot(document.getElementById('root')).render(
           <Route path="/application" element={<Application />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/my-applications" element={<MyApplications />} />
+          <Route path="/my-applications/:applicationId/documents" element={<ManageDocuments />} />
+          <Route path="/lending-options/:applicationId" element={<LendingOptions />} />
         </Route>
 
         {/* Protected admin pages */}

@@ -23,28 +23,35 @@ const BASE_REQUIRED_DOCUMENTS = [
   'pan_card',
   'identity_address_proof',
   'income_proof',
+  'bank_statement',
 ]
 
 const DOCUMENT_LABELS = {
-  pan_card: 'PAN Card',
-  identity_address_proof: 'Identity / Address Proof',
-  income_proof: 'Income Verification',
-  bank_statement: 'Bank Statement',
-  loan_statement: 'Existing Loan Statement',
+  pan_card: 'PAN Card / Form 60',
+  identity_address_proof: 'Identity and Address Proof',
+  income_proof: 'Income Eligibility Proof',
+  bank_statement: 'Six-Month Bank / Jan-Dhan Statement',
+  loan_statement: 'Existing Loan Statement (legacy)',
   current_loan_statement: 'Current Active-Loan Statement',
   previous_loan_statement: 'Previous / Repaid-Loan Statement',
-  business_proof: 'Business Proof',
-  other: 'Other Document',
+  ration_card: 'Ration / AAY / BPL Card (Optional)',
+  land_record: 'Land / Property Record (Optional)',
+  business_proof: 'Business Proof (Optional)',
+  other: 'Additional Income / Livelihood Supporting Record (Optional)',
+}
+
+function isAffirmative(value) {
+  return value === true || ['yes', 'true', '1', 'y'].includes(String(value ?? '').trim().toLowerCase())
 }
 
 function getRequiredDocuments(formData = {}) {
   const required = [...BASE_REQUIRED_DOCUMENTS]
 
-  if (formData.hasActiveLoan === 'yes') {
+  if (isAffirmative(formData.hasActiveLoan ?? formData.has_active_loan)) {
     required.push('current_loan_statement')
   }
 
-  if (formData.hasRepaidPreviousLoans === 'yes') {
+  if (isAffirmative(formData.hasRepaidPreviousLoans ?? formData.has_repaid_previous_loans)) {
     required.push('previous_loan_statement')
   }
 
@@ -335,13 +342,32 @@ function AdminReview() {
       })
 
       const requiredDocuments = getRequiredDocuments(application.form_data)
-      const missingDocuments = requiredDocuments.filter((type) => {
+      let missingDocuments = requiredDocuments.filter((type) => {
         return latestDocuments[type]?.verification_status !== 'verified'
       })
 
+      // Backward compatibility: earlier CreditLens versions used one generic
+      // "loan_statement" category. Let that verified record satisfy a single
+      // conditional loan-statement requirement, but never use one generic file
+      // to satisfy both current and previously-repaid loan requirements.
+      const conditionalLoanRequirements = requiredDocuments.filter((type) =>
+        ['current_loan_statement', 'previous_loan_statement'].includes(type)
+      )
+      const legacyLoanStatementVerified =
+        latestDocuments.loan_statement?.verification_status === 'verified'
+
+      if (
+        legacyLoanStatementVerified &&
+        conditionalLoanRequirements.length === 1
+      ) {
+        missingDocuments = missingDocuments.filter((type) =>
+          !['current_loan_statement', 'previous_loan_statement'].includes(type)
+        )
+      }
+
       if (missingDocuments.length > 0) {
         setError(
-          `Cannot approve this application. These required documents must first be verified: ${missingDocuments.map((type) => DOCUMENT_LABELS[type]).join(', ')}.`
+          `Cannot approve this application yet. Please verify these specific required documents first: ${missingDocuments.map((type) => DOCUMENT_LABELS[type]).join(', ')}. Open each document, check its status is Verified, and refresh the application list.`
         )
         return
       }
@@ -542,6 +568,25 @@ function AdminReview() {
               const applicationBusy =
                 savingAction === `application-${application.id}`
 
+              const requiredDocuments = getRequiredDocuments(application.form_data)
+              const latestApplicationDocuments = {}
+              ;(application.documents || []).forEach((document) => {
+                const current = latestApplicationDocuments[document.document_type]
+                if (!current || new Date(document.created_at) > new Date(current.created_at)) {
+                  latestApplicationDocuments[document.document_type] = document
+                }
+              })
+
+              const conditionalLoanRequirements = requiredDocuments.filter((type) =>
+                ['current_loan_statement', 'previous_loan_statement'].includes(type)
+              )
+              if (
+                conditionalLoanRequirements.length === 1 &&
+                latestApplicationDocuments.loan_statement?.verification_status === 'verified'
+              ) {
+                latestApplicationDocuments[conditionalLoanRequirements[0]] = latestApplicationDocuments.loan_statement
+              }
+
               return (
                 <section
                   key={application.id}
@@ -629,6 +674,24 @@ function AdminReview() {
                         <FileText className="h-4 w-4 text-blue-400" />
                         Submitted Documents
                       </h4>
+
+                      <div className="mb-4 rounded-xl border border-white/10 bg-slate-950/60 p-4">
+                        <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400">Approval document checklist</p>
+                        <div className="space-y-2">
+                          {requiredDocuments.map((type) => {
+                            const document = latestApplicationDocuments[type]
+                            const verified = document?.verification_status === 'verified'
+                            return (
+                              <div key={type} className="flex items-center justify-between gap-3 text-xs">
+                                <span className="text-slate-300">{DOCUMENT_LABELS[type] || type}</span>
+                                <span className={verified ? 'font-semibold text-emerald-300' : 'font-semibold text-amber-300'}>
+                                  {verified ? 'Verified' : document ? formatLabel(document.verification_status || 'pending') : 'Not uploaded'}
+                                </span>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
 
                       {application.documents.length === 0 ? (
                         <p className="rounded-xl border border-dashed border-white/10 p-5 text-sm text-slate-500">
@@ -746,7 +809,7 @@ function AdminReview() {
                           Application Decision
                         </h4>
                         <p className="mt-1 text-xs text-slate-500">
-                          Approval is blocked until the latest PAN, identity/address and income documents are verified.
+                          Approval requires all three core documents and any loan statements requested in the applicant form to be marked Verified.
                         </p>
                       </div>
 

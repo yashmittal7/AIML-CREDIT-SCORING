@@ -923,4 +923,5 @@ function ProcessCard({ number, icon, title, text }) {
     </div>
   )
 }
+
 export default App
