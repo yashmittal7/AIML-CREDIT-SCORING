@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
@@ -26,39 +25,44 @@ const ALLOWED_TYPES = [
   'image/png',
 ]
 
-const DOCUMENTS = [
+const BASE_DOCUMENTS = [
   {
     type: 'pan_card',
     title: 'PAN Card',
     description: 'Upload a clear PAN card image or PDF.',
-    required: true,
     note: 'Make sure the name and PAN details are readable.',
   },
   {
     type: 'identity_address_proof',
     title: 'Identity / Address Proof',
     description: 'Upload masked Aadhaar or another accepted identity document.',
-    required: true,
     note: 'Do not upload an unmasked Aadhaar copy.',
   },
   {
     type: 'income_proof',
     title: 'Income Verification',
     description: 'Upload a salary slip, bank statement or suitable income evidence.',
-    required: true,
     note: 'Self-employed and agricultural applicants can provide suitable business or agricultural income records.',
-  },
-  {
-    type: 'loan_statement',
-    title: 'Existing Loan Statement',
-    description: 'Upload an existing loan statement, if applicable.',
-    required: false,
-    note: 'Optional. Helps reviewers understand existing loan obligations.',
   },
 ]
 
+const CURRENT_LOAN_DOCUMENT = {
+  type: 'current_loan_statement',
+  title: 'Current Active-Loan Statement',
+  description: 'Upload the latest statement for your currently active loan or loans.',
+  note: 'The statement should show the lender, outstanding principal, EMI and repayment status. If you have multiple active loans, combine their latest statements into one PDF.',
+}
+
+const PREVIOUS_LOAN_DOCUMENT = {
+  type: 'previous_loan_statement',
+  title: 'Previous / Repaid-Loan Statement',
+  description: 'Upload a closure statement, no-dues certificate or final statement for loans you have repaid.',
+  note: 'If you have repaid multiple loans, combine the available closure or final statements into one PDF.',
+}
+
 const STATUS_LABELS = {
   pending: 'Pending review',
+  submitted: 'Submitted',
   under_review: 'Under review',
   verified: 'Verified',
   rejected: 'Rejected',
@@ -66,7 +70,24 @@ const STATUS_LABELS = {
   on_hold: 'On hold',
 }
 
-function DocumentUpload({ applicationId, onBack, onContinue }) {
+function getRequiredDocuments(formData = {}) {
+  const documents = BASE_DOCUMENTS.map((document) => ({
+    ...document,
+    required: true,
+  }))
+
+  if (formData.hasActiveLoan === 'yes') {
+    documents.push({ ...CURRENT_LOAN_DOCUMENT, required: true })
+  }
+
+  if (formData.hasRepaidPreviousLoans === 'yes') {
+    documents.push({ ...PREVIOUS_LOAN_DOCUMENT, required: true })
+  }
+
+  return documents
+}
+
+function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
   const [userId, setUserId] = useState(null)
   const [selectedFiles, setSelectedFiles] = useState({})
   const [submittedDocs, setSubmittedDocs] = useState({})
@@ -76,7 +97,11 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
-  // Load documents belonging to THIS applicant and THIS application.
+  const documents = useMemo(
+    () => getRequiredDocuments(formData),
+    [formData]
+  )
+
   const loadDocuments = useCallback(async () => {
     if (!applicationId) {
       throw new Error(
@@ -90,10 +115,7 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
     } = await supabase.auth.getUser()
 
     if (userError) throw userError
-
-    if (!user) {
-      throw new Error('Please sign in again.')
-    }
+    if (!user) throw new Error('Please sign in again.')
 
     setUserId(user.id)
 
@@ -108,7 +130,6 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
 
     if (documentsError) throw documentsError
 
-    // Keep the most recent submission for each document category.
     const latestDocuments = {}
 
     for (const document of data || []) {
@@ -118,11 +139,9 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
     }
 
     setSubmittedDocs(latestDocuments)
-
     return latestDocuments
   }, [applicationId])
 
-  // Load existing document status on page entry.
   useEffect(() => {
     let active = true
 
@@ -130,13 +149,10 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
       try {
         setLoading(true)
         setError('')
-
         await loadDocuments()
       } catch (err) {
         if (active) {
-          setError(
-            err.message || 'Unable to load document information.'
-          )
+          setError(err.message || 'Unable to load document information.')
         }
       } finally {
         if (active) setLoading(false)
@@ -150,41 +166,33 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
     }
   }, [loadDocuments])
 
-  // Check whether a document already has an acceptable submission.
   function hasSubmission(documentType, records = submittedDocs) {
     const existing = records[documentType]
-
     return Boolean(
       existing &&
-      !['rejected', 'reupload_required'].includes(
-        existing.verification_status
-      )
+      !['rejected', 'reupload_required'].includes(existing.verification_status)
     )
   }
 
-  // Are all three required documents verified by the admin?
   const allRequiredVerified = useMemo(() => {
-    return DOCUMENTS
-      .filter((document) => document.required)
-      .every((document) => {
-        return (
-          submittedDocs[document.type]?.verification_status === 'verified'
-        )
-      })
-  }, [submittedDocs])
+    return documents.every((document) => (
+      submittedDocs[document.type]?.verification_status === 'verified'
+    ))
+  }, [documents, submittedDocs])
 
-  // Are all three required documents uploaded?
   const allRequiredSubmitted = useMemo(() => {
-    return DOCUMENTS
-      .filter((document) => document.required)
-      .every((document) => hasSubmission(document.type))
-  }, [submittedDocs])
+    return documents.every((document) => {
+      const existing = submittedDocs[document.type]
+      return Boolean(
+        existing &&
+        !['rejected', 'reupload_required'].includes(existing.verification_status)
+      )
+    })
+  }, [documents, submittedDocs])
 
-  // Validate selected file.
   function handleFileChange(documentType, file) {
     setError('')
     setMessage('')
-
     if (!file) return
 
     if (!ALLOWED_TYPES.includes(file.type)) {
@@ -208,7 +216,6 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
     }))
   }
 
-  // Upload file and save its metadata.
   async function uploadDocument(documentType, file) {
     if (!userId || !applicationId) {
       throw new Error('Applicant or application information is missing.')
@@ -222,8 +229,6 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
       ? window.crypto.randomUUID()
       : `${Date.now()}-${Math.random().toString(36).slice(2)}`
 
-    // Storage folder format:
-    // userId/applicationId/documentType/uniqueFileName
     const storagePath =
       `${userId}/${applicationId}/${documentType}/${uniqueId}-${safeFileName}`
 
@@ -237,7 +242,6 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
 
     if (uploadError) throw uploadError
 
-    // Save the corresponding document record.
     const { data, error: databaseError } = await supabase
       .from('document_submissions')
       .insert({
@@ -255,18 +259,13 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
       .single()
 
     if (databaseError) {
-      // Remove the uploaded file if its database record cannot be saved.
-      await supabase.storage
-        .from(BUCKET_NAME)
-        .remove([storagePath])
-
+      await supabase.storage.from(BUCKET_NAME).remove([storagePath])
       throw databaseError
     }
 
     return data
   }
 
-  // Submit files for manual review.
   async function handleSubmitDocuments() {
     setError('')
     setMessage('')
@@ -276,20 +275,13 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
       return
     }
 
-    // Check required document availability.
-    const missingDocuments = DOCUMENTS.filter((document) => {
-      return (
-        document.required &&
-        !selectedFiles[document.type] &&
-        !hasSubmission(document.type)
-      )
-    })
+    const missingDocuments = documents.filter((document) => (
+      !selectedFiles[document.type] && !hasSubmission(document.type)
+    ))
 
     if (missingDocuments.length > 0) {
       setError(
-        `Please provide: ${missingDocuments
-          .map((document) => document.title)
-          .join(', ')}.`
+        `Please provide: ${missingDocuments.map((document) => document.title).join(', ')}.`
       )
       return
     }
@@ -297,14 +289,13 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
     const filesToUpload = Object.entries(selectedFiles)
 
     if (filesToUpload.length === 0 && allRequiredVerified) {
-      // Only a fully verified application can continue to the ML step.
       await onContinue()
       return
     }
 
     if (filesToUpload.length === 0) {
       setMessage(
-        'Your documents have already been submitted. They are waiting for administrator review.'
+        'Your required documents have already been submitted and are waiting for administrator review.'
       )
       return
     }
@@ -312,48 +303,38 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
     setUploading(true)
 
     try {
-      const updatedDocuments = { ...submittedDocs }
-
       for (const [documentType, file] of filesToUpload) {
         const record = await uploadDocument(documentType, file)
 
-        updatedDocuments[documentType] = record
+        setSubmittedDocs((previous) => ({
+          ...previous,
+          [documentType]: record,
+        }))
 
         setSelectedFiles((previous) => {
           const next = { ...previous }
           delete next[documentType]
           return next
         })
-
-        setSubmittedDocs({ ...updatedDocuments })
       }
 
       const refreshedDocuments = await loadDocuments()
+      const verified = documents.every((document) => (
+        refreshedDocuments[document.type]?.verification_status === 'verified'
+      ))
 
-      const everyRequiredVerified = DOCUMENTS
-        .filter((document) => document.required)
-        .every((document) => (
-          refreshedDocuments[document.type]?.verification_status === 'verified'
-        ))
-
-      if (everyRequiredVerified) {
-        setMessage('All required documents are verified.')
-      } else {
-        setMessage(
-          'Documents uploaded successfully. Your application is now waiting for administrator review. You can check the status here.'
-        )
-      }
-
-    } catch (err) {
-      setError(
-        err.message || 'Document upload failed. Please try again.'
+      setMessage(
+        verified
+          ? 'All required documents are verified.'
+          : 'Documents uploaded successfully. They are now waiting for administrator review.'
       )
+    } catch (err) {
+      setError(err.message || 'Document upload failed. Please try again.')
     } finally {
       setUploading(false)
     }
   }
 
-  // Refresh statuses after administrator review.
   async function handleRefreshStatus() {
     setChecking(true)
     setError('')
@@ -361,19 +342,15 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
 
     try {
       const refreshedDocuments = await loadDocuments()
-
-      const verified = DOCUMENTS
-        .filter((document) => document.required)
-        .every((document) => (
-          refreshedDocuments[document.type]?.verification_status === 'verified'
-        ))
+      const verified = documents.every((document) => (
+        refreshedDocuments[document.type]?.verification_status === 'verified'
+      ))
 
       setMessage(
         verified
-          ? 'All required documents have been verified. You can continue to assessment.'
+          ? 'All required documents have been verified. You can continue.'
           : 'Verification status refreshed. Some documents are still awaiting review or require attention.'
       )
-
     } catch (err) {
       setError(err.message || 'Unable to refresh document status.')
     } finally {
@@ -381,11 +358,10 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
     }
   }
 
-  // Continue only after all required documents are verified.
-  async function handleContinueToAssessment() {
+  async function handleContinue() {
     if (!allRequiredVerified) {
       setError(
-        'Your required documents must be verified by the administrator before assessment.'
+        'All required documents must be verified by the administrator before you can continue.'
       )
       return
     }
@@ -404,82 +380,61 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
     )
   }
 
-  const completedCount = DOCUMENTS.filter((document) => {
-    return selectedFiles[document.type] || hasSubmission(document.type)
-  }).length
+  const completedCount = documents.filter((document) => (
+    selectedFiles[document.type] || hasSubmission(document.type)
+  )).length
 
   return (
     <div>
-
-      {/* HEADER */}
-
       <div className="mb-8 flex items-start gap-4 border-b border-slate-200 pb-8">
-
         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-blue-600">
           <ShieldCheck className="h-7 w-7" />
         </div>
-
         <div>
           <h2 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
             Document Verification
           </h2>
-
           <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600">
-            Upload supporting documents so an authorized CreditLens
-            reviewer can check the information in your application.
+            Upload the documents relevant to your application. Required documents
+            depend on whether you currently have active loans or have repaid loans.
           </p>
         </div>
-
       </div>
 
-      {/* VERIFICATION PROGRESS */}
-
       <div className="mb-7 rounded-2xl border border-blue-100 bg-blue-50 p-5">
-
         <div className="flex items-center justify-between gap-3">
-
           <div>
             <p className="text-sm font-semibold text-blue-950">
               Document submission progress
             </p>
-
             <p className="mt-1 text-xs text-blue-700">
-              {completedCount} of {DOCUMENTS.length} document categories submitted or selected
+              {completedCount} of {documents.length} required document categories submitted or selected
             </p>
           </div>
-
           <span className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-blue-700">
-            {Math.round((completedCount / DOCUMENTS.length) * 100)}%
+            {Math.round((completedCount / documents.length) * 100)}%
           </span>
-
         </div>
-
         <div className="mt-4 h-2 overflow-hidden rounded-full bg-blue-100">
-
           <div
             className="h-full rounded-full bg-blue-600 transition-all"
-            style={{
-              width: `${(completedCount / DOCUMENTS.length) * 100}%`,
-            }}
+            style={{ width: `${(completedCount / documents.length) * 100}%` }}
           />
-
         </div>
-
       </div>
 
-      {/* APPLICATION ID */}
-
       <div className="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
-        <p className="text-xs text-slate-500">
-          Application reference
-        </p>
-
+        <p className="text-xs text-slate-500">Application reference</p>
         <p className="mt-1 break-all font-mono text-sm font-semibold text-slate-800">
           {applicationId || 'Missing application ID'}
         </p>
       </div>
 
-      {/* MESSAGES */}
+      {formData?.hasPreviousLoan === 'no' && (
+        <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+          You reported no previous loans. No current or previous loan statement is required.
+        </div>
+      )}
 
       {error && (
         <div role="alert" className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
@@ -495,17 +450,11 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
         </div>
       )}
 
-      {/* DOCUMENT CARDS */}
-
       <div className="space-y-5">
-
-        {DOCUMENTS.map((document) => {
-
+        {documents.map((document) => {
           const selectedFile = selectedFiles[document.type]
           const existingDocument = submittedDocs[document.type]
-
           const status = existingDocument?.verification_status
-
           const statusColor =
             status === 'verified'
               ? 'bg-emerald-50 text-emerald-700'
@@ -520,95 +469,60 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
               key={document.type}
               className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6"
             >
-
               <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-
                 <div className="flex items-start gap-3">
-
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
                     <FileText className="h-5 w-5" />
                   </div>
-
                   <div>
-
                     <h3 className="font-semibold text-slate-900">
                       {document.title}
-
-                      {document.required && (
-                        <span className="ml-2 text-xs font-medium text-red-500">
-                          Required
-                        </span>
-                      )}
-
-                      {!document.required && (
-                        <span className="ml-2 text-xs font-medium text-slate-400">
-                          Optional
-                        </span>
-                      )}
+                      <span className="ml-2 text-xs font-medium text-red-500">
+                        Required
+                      </span>
                     </h3>
-
                     <p className="mt-1 text-sm leading-6 text-slate-600">
                       {document.description}
                     </p>
-
                     <p className="mt-2 text-xs leading-5 text-slate-500">
                       {document.note}
                     </p>
-
                   </div>
-
                 </div>
 
                 {existingDocument && (
                   <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ${statusColor}`}>
-
                     {status === 'verified'
                       ? <CheckCircle2 className="h-3.5 w-3.5" />
                       : status === 'rejected'
                         ? <XCircle className="h-3.5 w-3.5" />
                         : <Clock className="h-3.5 w-3.5" />
                     }
-
                     {STATUS_LABELS[status] || 'Pending review'}
-
                   </span>
                 )}
-
               </div>
-
-              {/* REVIEWER NOTES */}
 
               {existingDocument?.reviewer_notes && (
                 <div className="mt-4 rounded-xl border border-orange-100 bg-orange-50 p-3">
                   <p className="text-xs font-semibold text-orange-800">
                     Reviewer feedback
                   </p>
-
                   <p className="mt-1 text-sm text-orange-700">
                     {existingDocument.reviewer_notes}
                   </p>
                 </div>
               )}
 
-              {/* SELECTED FILE */}
-
               {selectedFile && (
                 <div className="mt-4 flex items-center gap-2 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">
-
                   <FileText className="h-4 w-4 shrink-0" />
-
-                  <span className="min-w-0 flex-1 truncate">
-                    {selectedFile.name}
-                  </span>
-
+                  <span className="min-w-0 flex-1 truncate">{selectedFile.name}</span>
                   <span className="shrink-0 text-xs">
                     {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
                   </span>
-
                 </div>
               )}
-
-              {/* EXISTING DOCUMENT */}
 
               {!selectedFile && existingDocument && (
                 <div className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
@@ -616,79 +530,48 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
                 </div>
               )}
 
-              {/* FILE INPUT */}
-
               <div className="mt-5">
-
                 <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-4 text-sm font-semibold text-slate-700 transition hover:border-blue-400 hover:bg-blue-50">
-
                   <UploadCloud className="h-5 w-5 text-blue-600" />
-
-                  {existingDocument
-                    ? 'Choose replacement document'
-                    : 'Choose document to upload'
-                  }
-
+                  {existingDocument ? 'Choose replacement document' : 'Choose document to upload'}
                   <input
                     type="file"
                     accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                     className="hidden"
                     disabled={uploading}
                     onChange={(event) => {
-                      handleFileChange(
-                        document.type,
-                        event.target.files?.[0]
-                      )
-
+                      handleFileChange(document.type, event.target.files?.[0])
                       event.target.value = ''
                     }}
                   />
-
                 </label>
-
               </div>
-
             </div>
           )
         })}
-
       </div>
 
-      {/* PRIVACY NOTICE */}
-
       <div className="mt-7 rounded-2xl border border-slate-200 bg-slate-50 p-5">
-
         <div className="flex items-start gap-3">
-
           <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" />
-
           <div>
-
             <p className="text-sm font-semibold text-slate-800">
               Your documents are stored privately
             </p>
-
             <p className="mt-1 text-xs leading-6 text-slate-600">
-              Only the applicant and authorized reviewers can access
-              documents through CreditLens permissions. Documents are
-              manually reviewed and are not automatically authenticated.
-              Do not upload an unmasked Aadhaar copy.
+              Only the applicant and authorized reviewers can access documents
+              through the platform's private storage permissions. Documents are
+              manually reviewed and are not automatically authenticated. Do not
+              upload an unmasked Aadhaar copy.
             </p>
-
             <p className="mt-2 text-xs text-slate-500">
               Accepted formats: PDF, JPG and PNG. Maximum size: 5 MB per file.
             </p>
-
           </div>
-
         </div>
-
       </div>
 
-      {/* ACTION BUTTONS */}
-
       <div className="mt-10 flex flex-col-reverse justify-between gap-3 border-t border-slate-200 pt-6 sm:flex-row">
-
         <button
           type="button"
           onClick={onBack}
@@ -700,43 +583,36 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
         </button>
 
         <div className="flex flex-col gap-3 sm:flex-row">
-
           <button
             type="button"
             onClick={handleRefreshStatus}
             disabled={checking || uploading}
             className="flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
           >
-
             {checking
               ? <LoaderCircle className="h-4 w-4 animate-spin" />
               : <RefreshCw className="h-4 w-4" />
             }
-
             Check Verification Status
-
           </button>
 
           {allRequiredVerified ? (
-
             <button
               type="button"
-              onClick={handleContinueToAssessment}
-              className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700"
+              onClick={handleContinue}
+              disabled={uploading || checking}
+              className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
             >
-              Continue to ML Assessment
+              Continue to Assessment
               <ArrowRight className="h-4 w-4" />
             </button>
-
           ) : (
-
             <button
               type="button"
               onClick={handleSubmitDocuments}
               disabled={uploading || checking}
               className="flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
-
               {uploading ? (
                 <>
                   <LoaderCircle className="h-4 w-4 animate-spin" />
@@ -748,27 +624,21 @@ function DocumentUpload({ applicationId, onBack, onContinue }) {
                   <ArrowRight className="h-4 w-4" />
                 </>
               )}
-
             </button>
-
           )}
-
         </div>
-
       </div>
 
       {!allRequiredVerified && allRequiredSubmitted && (
         <p className="mt-4 text-center text-sm text-amber-700">
-          Your required documents have been submitted. The credit assessment
-          will become available after an authorized reviewer verifies them.
+          Your required documents have been submitted. The assessment becomes
+          available after an authorized reviewer verifies them and approves the application.
         </p>
       )}
 
       <p className="mt-5 text-center text-xs leading-6 text-slate-500">
-        Uploading documents does not mean they have been verified or that
-        a loan has been approved.
+        Uploading documents does not mean they have been verified or that a loan has been approved.
       </p>
-
     </div>
   )
 }

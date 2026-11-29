@@ -19,7 +19,7 @@ import {
 
 import { supabase } from '../lib/supabase'
 
-const REQUIRED_DOCUMENTS = [
+const BASE_REQUIRED_DOCUMENTS = [
   'pan_card',
   'identity_address_proof',
   'income_proof',
@@ -28,11 +28,27 @@ const REQUIRED_DOCUMENTS = [
 const DOCUMENT_LABELS = {
   pan_card: 'PAN Card',
   identity_address_proof: 'Identity / Address Proof',
-  income_proof: 'Income Proof',
+  income_proof: 'Income Verification',
   bank_statement: 'Bank Statement',
   loan_statement: 'Existing Loan Statement',
+  current_loan_statement: 'Current Active-Loan Statement',
+  previous_loan_statement: 'Previous / Repaid-Loan Statement',
   business_proof: 'Business Proof',
   other: 'Other Document',
+}
+
+function getRequiredDocuments(formData = {}) {
+  const required = [...BASE_REQUIRED_DOCUMENTS]
+
+  if (formData.hasActiveLoan === 'yes') {
+    required.push('current_loan_statement')
+  }
+
+  if (formData.hasRepaidPreviousLoans === 'yes') {
+    required.push('previous_loan_statement')
+  }
+
+  return required
 }
 
 const APPLICATION_STATUSES = [
@@ -318,7 +334,8 @@ function AdminReview() {
         }
       })
 
-      const missingDocuments = REQUIRED_DOCUMENTS.filter((type) => {
+      const requiredDocuments = getRequiredDocuments(application.form_data)
+      const missingDocuments = requiredDocuments.filter((type) => {
         return latestDocuments[type]?.verification_status !== 'verified'
       })
 
@@ -390,9 +407,11 @@ function AdminReview() {
             </div>
 
             <div>
-              <h1 className="text-lg font-bold">CreditLens Admin</h1>
-              <p className="text-xs text-slate-400">
-                Application & Document Review
+              <h1 className="text-base font-bold sm:text-lg">
+                Beneficiary Credit Scoring Admin
+              </h1>
+              <p className="max-w-md text-xs leading-5 text-slate-400">
+                Income Verification Layer for Direct Digital Lending
               </p>
             </div>
           </div>

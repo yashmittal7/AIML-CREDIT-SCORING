@@ -53,6 +53,8 @@ function Application() {
 
     // STEP 3
     hasPreviousLoan: '',
+    hasActiveLoan: '',
+    hasRepaidPreviousLoans: '',
     numberOfLoans: '',
     loanProvider: '',
     repaymentBehaviour: '',
@@ -194,6 +196,12 @@ function Application() {
       ...previousData,
       [name]: value,
       ...(name === 'state' ? { district: '' } : {}),
+      ...(name === 'hasPreviousLoan' && value === 'no'
+        ? { hasActiveLoan: 'no', hasRepaidPreviousLoans: 'no' }
+        : {}),
+      ...(name === 'hasPreviousLoan' && value === 'yes'
+        ? { hasActiveLoan: '', hasRepaidPreviousLoans: '' }
+        : {}),
     }))
   }
 
@@ -348,11 +356,11 @@ function Application() {
 
             <div>
               <p className="text-sm font-bold tracking-wide text-white">
-                CreditLens
+                Beneficiary Credit Scoring
               </p>
 
-              <p className="text-xs text-slate-500">
-                NBCFDC Assessment Prototype
+              <p className="max-w-xs text-xs leading-5 text-slate-400">
+                Income Verification Layer for Direct Digital Lending
               </p>
             </div>
 
@@ -824,6 +832,34 @@ function Application() {
                           ['no', 'No'],
                         ]}
                       />
+
+                      {formData.hasPreviousLoan === 'yes' && (
+                        <>
+                          <SelectField
+                            label="Do you currently have any active loan?"
+                            name="hasActiveLoan"
+                            value={formData.hasActiveLoan}
+                            onChange={handleChange}
+                            required
+                            options={[
+                              ['yes', 'Yes'],
+                              ['no', 'No'],
+                            ]}
+                          />
+
+                          <SelectField
+                            label="Have you previously repaid any loan in full?"
+                            name="hasRepaidPreviousLoans"
+                            value={formData.hasRepaidPreviousLoans}
+                            onChange={handleChange}
+                            required
+                            options={[
+                              ['yes', 'Yes'],
+                              ['no', 'No'],
+                            ]}
+                          />
+                        </>
+                      )}
 
                       <InputField
                         label="Number of Previous Loans"
@@ -1336,6 +1372,7 @@ function Application() {
 
                   <DocumentUpload
                     applicationId={applicationId}
+                    formData={formData}
                     onBack={handleBack}
                     onContinue={handleNext}
                   />

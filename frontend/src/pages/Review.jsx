@@ -46,6 +46,8 @@ function Review({ formData, onBack, onContinue }) {
       iconBg: 'bg-purple-100',
       items: [
         ['Previous Loan', formData.hasPreviousLoan],
+        ['Currently Has Active Loan', formData.hasActiveLoan],
+        ['Previously Repaid Loan in Full', formData.hasRepaidPreviousLoans],
         ['Previous Loans', formData.numberOfLoans],
         ['Loan Provider', formData.loanProvider],
         ['Repayment Behaviour', formData.repaymentBehaviour],

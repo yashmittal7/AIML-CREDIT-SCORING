@@ -1,4 +1,3 @@
-
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from './lib/supabase'
@@ -197,19 +196,19 @@ function App() {
 
           {/* BRAND */}
 
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
 
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 shadow-lg shadow-blue-600/30">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600 shadow-lg shadow-blue-600/30">
               <BrainCircuit className="h-5 w-5" />
             </div>
 
-            <div>
-              <p className="text-base font-bold tracking-wide">
-                CreditLens
+            <div className="min-w-0">
+              <p className="text-sm font-bold tracking-wide text-white sm:text-base">
+                Beneficiary Credit Scoring
               </p>
 
-              <p className="text-xs text-slate-400">
-                NBCFDC Assessment Prototype
+              <p className="max-w-xs text-[10px] leading-4 text-slate-400 sm:text-xs sm:leading-5">
+                Income Verification Layer for Direct Digital Lending
               </p>
             </div>
 
@@ -310,7 +309,7 @@ function App() {
                         </p>
 
                         <p className="mt-1 break-all text-xs text-slate-400">
-                          {accountEmail || 'CreditLens account'}
+                          {accountEmail || 'Beneficiary Credit Scoring account'}
                         </p>
 
                       </div>
@@ -473,21 +472,22 @@ function App() {
 
               <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-blue-400/20 bg-blue-400/10 px-4 py-2 text-sm text-blue-200">
                 <Sparkles className="h-4 w-4" />
-                Alternative-data credit intelligence
+                Beneficiary-focused credit intelligence
               </div>
 
               <h1 className="max-w-3xl text-5xl font-bold leading-[1.05] tracking-tight sm:text-6xl">
                 Credit assessment
 
                 <span className="block bg-gradient-to-r from-blue-400 via-cyan-300 to-white bg-clip-text text-transparent">
-                  beyond traditional scores.
+                  with income verification.
                 </span>
               </h1>
 
               <p className="mt-7 max-w-2xl text-lg leading-8 text-slate-400">
-                A prototype ML-based assessment platform designed to consider
-                financial behaviour, repayment patterns, livelihood stability
-                and alternative financial signals alongside traditional data.
+                A beneficiary credit scoring platform with an income verification
+                layer for direct digital lending. It considers financial behaviour,
+                repayment patterns, livelihood stability and alternative financial
+                signals alongside the information provided in an application.
               </p>
 
               <div className="mt-9 flex flex-col gap-3 sm:flex-row">
@@ -795,7 +795,7 @@ function App() {
         <div className="mx-auto flex max-w-7xl flex-col gap-3 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between">
 
           <p>
-            CreditLens — NBCFDC Assessment Prototype
+            Beneficiary Credit Scoring — Income Verification Layer for Direct Digital Lending
           </p>
 
           <p>
@@ -923,5 +923,4 @@ function ProcessCard({ number, icon, title, text }) {
     </div>
   )
 }
-
 export default App
