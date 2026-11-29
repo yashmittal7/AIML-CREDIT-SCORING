@@ -516,7 +516,9 @@ function AdminReview() {
                 'Name not provided'
 
               const phone =
-                application.profile?.mobile_number || 'Not provided'
+                application.form_data?.mobileNumber ||
+                application.profile?.mobile_number ||
+                'Not provided'
 
               const applicationBusy =
                 savingAction === `application-${application.id}`

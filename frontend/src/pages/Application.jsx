@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
 import {
@@ -19,6 +19,7 @@ import Review from './Review'
 import DocumentUpload from './DocumentUpload'
 import Assessment from './Assessment'
 import { getCreditAssessment } from '../services/api'
+import indiaLocations from '../data/indiaLocations.json'
 
 
 
@@ -34,6 +35,7 @@ function Application() {
   const [formData, setFormData] = useState({
     // STEP 1
     fullName: '',
+    mobileNumber: '',
     age: '',
     gender: '',
     state: '',
@@ -76,6 +78,54 @@ function Application() {
     proposedActivity: '',
     repaymentSource: '',
   })
+
+  // Prefill the required application mobile number from the applicant profile.
+  // The applicant can still edit it if the number used for this application differs.
+  useEffect(() => {
+    let active = true
+
+    async function loadRegisteredMobileNumber() {
+      try {
+        const {
+          data: { user },
+          error: userError,
+        } = await supabase.auth.getUser()
+
+        if (userError) throw userError
+        if (!user) return
+
+        const { data: profile, error: profileError } = await supabase
+          .from('profiles')
+          .select('mobile_number')
+          .eq('id', user.id)
+          .maybeSingle()
+
+        if (profileError) {
+          console.warn('Unable to load saved mobile number:', profileError.message)
+        }
+
+        const savedNumber =
+          profile?.mobile_number || user.user_metadata?.mobile_number || ''
+        const digits = String(savedNumber).replace(/\D/g, '')
+        const normalizedNumber = digits.length > 10 ? digits.slice(-10) : digits
+
+        if (active && normalizedNumber) {
+          setFormData((previousData) => ({
+            ...previousData,
+            mobileNumber: previousData.mobileNumber || normalizedNumber,
+          }))
+        }
+      } catch (error) {
+        console.warn('Could not prefill applicant mobile number:', error.message)
+      }
+    }
+
+    loadRegisteredMobileNumber()
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const steps = [
     {
@@ -133,11 +183,17 @@ function Application() {
   // -----------------------------------------
 
   const handleChange = (e) => {
-    const { name, value } = e.target
+    const { name } = e.target
+    let { value } = e.target
+
+    if (name === 'mobileNumber') {
+      value = value.replace(/\D/g, '').slice(0, 10)
+    }
 
     setFormData((previousData) => ({
       ...previousData,
       [name]: value,
+      ...(name === 'state' ? { district: '' } : {}),
     }))
   }
 
@@ -520,6 +576,23 @@ function Application() {
                         value={formData.fullName}
                         onChange={handleChange}
                         placeholder="Enter your full name"
+                        autoComplete="name"
+                        required
+                        fullWidth
+                      />
+
+                      <InputField
+                        label="Mobile Number"
+                        name="mobileNumber"
+                        type="tel"
+                        value={formData.mobileNumber}
+                        onChange={handleChange}
+                        placeholder="Enter 10-digit mobile number"
+                        inputMode="numeric"
+                        pattern="[6-9][0-9]{9}"
+                        maxLength="10"
+                        autoComplete="tel-national"
+                        helperText="Required. Enter a valid 10-digit Indian mobile number starting with 6, 7, 8 or 9."
                         required
                         fullWidth
                       />
@@ -550,26 +623,33 @@ function Application() {
                         ]}
                       />
 
-                      <InputField
-                        label="State"
+                      <SelectField
+                        label="State / Union Territory"
                         name="state"
                         value={formData.state}
                         onChange={handleChange}
-                        placeholder="Example: West Bengal"
                         required
+                        options={indiaLocations.states.map((state) => [
+                          state,
+                          state.replace(/^The /, '').replace(/\bAnd\b/g, 'and'),
+                        ])}
                       />
 
-                      <InputField
+                      <SelectField
                         label="District"
                         name="district"
                         value={formData.district}
                         onChange={handleChange}
-                        placeholder="Enter your district"
                         required
+                        disabled={!formData.state}
+                        placeholder={formData.state ? 'Select district' : 'Select state first'}
+                        options={(indiaLocations.districtsByState[formData.state] || []).map(
+                          (district) => [district, district]
+                        )}
                       />
 
                       <SelectField
-                        label="Primary Occupation"
+                        label="Primary Occupation / Current Work"
                         name="occupation"
                         value={formData.occupation}
                         onChange={handleChange}
@@ -1347,6 +1427,11 @@ function InputField({
   placeholder,
   min,
   max,
+  pattern,
+  maxLength,
+  inputMode,
+  autoComplete,
+  helperText,
   required = false,
   fullWidth = false,
 }) {
@@ -1355,6 +1440,7 @@ function InputField({
 
       <label className="mb-2 block text-sm font-medium text-slate-700">
         {label}
+        {required && <span className="ml-1 text-rose-600" aria-hidden="true">*</span>}
       </label>
 
       <input
@@ -1365,9 +1451,20 @@ function InputField({
         placeholder={placeholder}
         min={min}
         max={max}
+        pattern={pattern}
+        maxLength={maxLength}
+        inputMode={inputMode}
+        autoComplete={autoComplete}
         required={required}
+        aria-required={required}
         className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
       />
+
+      {helperText && (
+        <p className="mt-1.5 text-xs leading-5 text-slate-500">
+          {helperText}
+        </p>
+      )}
 
     </div>
   )
@@ -1385,12 +1482,15 @@ function SelectField({
   options,
   required = false,
   fullWidth = false,
+  disabled = false,
+  placeholder = 'Select option',
 }) {
   return (
     <div className={fullWidth ? 'md:col-span-2' : ''}>
 
       <label className="mb-2 block text-sm font-medium text-slate-700">
         {label}
+        {required && <span className="ml-1 text-rose-600" aria-hidden="true">*</span>}
       </label>
 
       <select
@@ -1398,10 +1498,12 @@ function SelectField({
         value={value}
         onChange={onChange}
         required={required}
-        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+        disabled={disabled}
+        aria-required={required}
+        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
       >
         <option value="">
-          Select option
+          {placeholder}
         </option>
 
         {options.map(([optionValue, optionLabel]) => (

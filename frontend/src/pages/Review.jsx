@@ -18,6 +18,7 @@ function Review({ formData, onBack, onContinue }) {
       iconBg: 'bg-blue-100',
       items: [
         ['Full Name', formData.fullName],
+        ['Mobile Number', formData.mobileNumber],
         ['Age', formData.age],
         ['Gender', formData.gender],
         ['State', formData.state],
