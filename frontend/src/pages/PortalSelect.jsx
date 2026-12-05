@@ -39,7 +39,7 @@ function PortalSelect() {
 
           <div className="mt-8">
             <h2 className="text-3xl font-bold sm:text-4xl">
-              Welcome to CreditLens
+              Beneficiary credit scoring with income verification layer for direct digital lending
             </h2>
 
             <p className="mx-auto mt-3 max-w-lg text-sm leading-7 text-slate-400">
