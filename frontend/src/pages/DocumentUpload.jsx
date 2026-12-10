@@ -89,9 +89,9 @@ const CURRENT_LOAN_DOCUMENT = {
 
 const PREVIOUS_LOAN_DOCUMENT = {
   type: 'previous_loan_statement',
-  title: 'Previous / Repaid-Loan Statement',
-  description: 'Upload a closure statement, no-dues certificate or final statement for loans you have repaid.',
-  note: 'If you have repaid multiple loans, combine the available closure or final statements into one PDF.',
+  title: 'Previous Loan History & Repayment Documents',
+  description: 'Upload proof of at least one loan you have taken before. Include the loan sanction / approval letter or loan agreement and a loan account statement or repayment record. If the loan is fully repaid, include its closure statement or No-Dues Certificate where available. If it is active, partly repaid, unpaid or overdue, upload the latest statement showing the outstanding amount and repayment status.',
+  note: 'This document is mandatory whenever you answered Yes to “Have you taken a loan before?”, regardless of repayment status. For multiple loans, combine the relevant sanction, statement, repayment and closure records into one PDF. If you also have an active loan, upload its latest statement in the separate Current Active-Loan Statement field as well.',
 }
 
 const STATUS_LABELS = {
@@ -108,6 +108,25 @@ function isAffirmative(value) {
   return value === true || ['yes', 'true', '1', 'y'].includes(String(value ?? '').trim().toLowerCase())
 }
 
+function hasTakenPreviousLoan(formData = {}) {
+  const previousLoanAnswer =
+    formData.hasPreviousLoan ?? formData.has_previous_loan
+
+  // Prefer the direct borrowing-history answer. Use the repayment answer
+  // only as a fallback for older applications that lack hasPreviousLoan.
+  if (
+    previousLoanAnswer !== undefined &&
+    previousLoanAnswer !== null &&
+    String(previousLoanAnswer).trim() !== ''
+  ) {
+    return isAffirmative(previousLoanAnswer)
+  }
+
+  return isAffirmative(
+    formData.hasRepaidPreviousLoans ?? formData.has_repaid_previous_loans
+  )
+}
+
 function getRequiredDocuments(formData = {}) {
   const documents = BASE_DOCUMENTS.map((document) => ({
     ...document,
@@ -118,7 +137,7 @@ function getRequiredDocuments(formData = {}) {
     documents.push({ ...CURRENT_LOAN_DOCUMENT, required: true })
   }
 
-  if (isAffirmative(formData.hasRepaidPreviousLoans ?? formData.has_repaid_previous_loans)) {
+  if (hasTakenPreviousLoan(formData)) {
     documents.push({ ...PREVIOUS_LOAN_DOCUMENT, required: true })
   }
 
@@ -140,7 +159,21 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
     [formData]
   )
 
-  const optionalDocuments = OPTIONAL_DOCUMENTS
+  const optionalDocuments = useMemo(() => {
+    if (hasTakenPreviousLoan(formData)) {
+      return OPTIONAL_DOCUMENTS
+    }
+
+    return [
+      ...OPTIONAL_DOCUMENTS,
+      {
+        ...PREVIOUS_LOAN_DOCUMENT,
+        description: 'Optional because you reported that you have never taken a loan. You may skip this section.',
+        note: 'This section becomes mandatory if the application records a Yes answer to “Have you taken a loan before?”.',
+        required: false,
+      },
+    ]
+  }, [formData])
 
   const loadDocuments = useCallback(async () => {
     if (!applicationId) {
@@ -536,7 +569,7 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
             Document Verification
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-7 text-slate-600">
-            Four core document categories are required for this CreditLens assessment. Choose an accepted alternative where shown. Supporting documents such as ration cards and land records are optional; loan statements are requested only when your application declares relevant borrowing.
+            Four core document categories are required for this CreditLens assessment. Previous Loan History & Repayment Documents become mandatory whenever you report having taken a loan before, irrespective of repayment status. Ration cards, land records and additional livelihood records remain optional.
           </p>
         </div>
       </div>
@@ -570,12 +603,17 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
         </p>
       </div>
 
-      {!isAffirmative(formData.hasActiveLoan ?? formData.has_active_loan) &&
-        !isAffirmative(formData.hasRepaidPreviousLoans ?? formData.has_repaid_previous_loans) && (
-          <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-            You reported no active or previously repaid loans. Loan statements are not required; you can skip those sections.
-          </div>
-        )}
+      {!hasTakenPreviousLoan(formData) && (
+        <div className="mb-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+          You reported that you have never taken a loan. The Previous Loan History section is optional and can be skipped.
+        </div>
+      )}
+
+      {hasTakenPreviousLoan(formData) && (
+        <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
+          You reported that you have taken a previous loan. The Previous Loan History & Repayment Documents upload is mandatory, even if the loan has not been fully repaid or is overdue. Upload the relevant sanction / loan document and repayment statement. If you also have an active loan, complete the separate Current Active-Loan Statement upload too.
+        </div>
+      )}
 
       {error && (
         <div role="alert" className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
@@ -601,7 +639,7 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
 
       <div className="mt-9 rounded-2xl border border-slate-200 bg-slate-50 p-5">
         <h3 className="text-sm font-bold uppercase tracking-wide text-slate-700">Optional supporting documents</h3>
-        <p className="mt-1 mb-5 text-xs leading-5 text-slate-500">You may skip any or all of these. They do not block application submission or admin approval. If an AAY/BPL card is being used as your income-eligibility proof, upload it in the required Income Eligibility Proof field; do not upload the same card twice.</p>
+        <p className="mt-1 mb-5 text-xs leading-5 text-slate-500">You may skip optional supporting documents. They do not block application submission or admin approval. The Previous Loan History section appears here as optional only when you reported that you have never taken a loan. If an AAY/BPL card is being used as your income-eligibility proof, upload it in the required Income Eligibility Proof field; do not upload the same card twice.</p>
         <div className="space-y-5">
           {optionalDocuments.map(renderDocumentCard)}
         </div>
@@ -652,7 +690,7 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
             Check Verification Status
           </button>
 
-          {allRequiredVerified ? (
+          {allRequiredVerified && Object.keys(selectedFiles).length === 0 ? (
             <button
               type="button"
               onClick={handleContinue}
