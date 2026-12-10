@@ -33,7 +33,7 @@ const DOCUMENT_LABELS = {
   bank_statement: 'Six-Month Bank / Jan-Dhan Statement',
   loan_statement: 'Existing Loan Statement (legacy)',
   current_loan_statement: 'Current Active-Loan Statement',
-  previous_loan_statement: 'Previous / Repaid-Loan Statement',
+  previous_loan_statement: 'Previous Loan History & Repayment Documents',
   ration_card: 'Ration / AAY / BPL Card (Optional)',
   land_record: 'Land / Property Record (Optional)',
   business_proof: 'Business Proof (Optional)',
@@ -44,6 +44,25 @@ function isAffirmative(value) {
   return value === true || ['yes', 'true', '1', 'y'].includes(String(value ?? '').trim().toLowerCase())
 }
 
+function hasTakenPreviousLoan(formData = {}) {
+  const previousLoanAnswer =
+    formData.hasPreviousLoan ?? formData.has_previous_loan
+
+  // Prefer the direct borrowing-history answer. Use the repayment answer
+  // only as a fallback for older applications that lack hasPreviousLoan.
+  if (
+    previousLoanAnswer !== undefined &&
+    previousLoanAnswer !== null &&
+    String(previousLoanAnswer).trim() !== ''
+  ) {
+    return isAffirmative(previousLoanAnswer)
+  }
+
+  return isAffirmative(
+    formData.hasRepaidPreviousLoans ?? formData.has_repaid_previous_loans
+  )
+}
+
 function getRequiredDocuments(formData = {}) {
   const required = [...BASE_REQUIRED_DOCUMENTS]
 
@@ -51,7 +70,7 @@ function getRequiredDocuments(formData = {}) {
     required.push('current_loan_statement')
   }
 
-  if (isAffirmative(formData.hasRepaidPreviousLoans ?? formData.has_repaid_previous_loans)) {
+  if (hasTakenPreviousLoan(formData)) {
     required.push('previous_loan_statement')
   }
 
@@ -809,7 +828,7 @@ function AdminReview() {
                           Application Decision
                         </h4>
                         <p className="mt-1 text-xs text-slate-500">
-                          Approval requires all three core documents and any loan statements requested in the applicant form to be marked Verified.
+                          Approval requires all four core document categories and every conditional loan document required by the applicant's previous-loan and active-loan answers to be marked Verified.
                         </p>
                       </div>
 
