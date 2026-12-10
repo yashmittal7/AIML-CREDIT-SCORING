@@ -33,7 +33,7 @@ const DOCUMENT_LABELS = {
   bank_statement: 'Six-Month Bank / Jan-Dhan Statement',
   loan_statement: 'Existing Loan Statement (legacy)',
   current_loan_statement: 'Current Active-Loan Statement',
-  previous_loan_statement: 'Previous / Repaid-Loan Statement',
+  previous_loan_statement: 'Previous Loan History & Repayment Documents',
   ration_card: 'Ration / AAY / BPL Card (Optional)',
   land_record: 'Land / Property Record (Optional)',
   business_proof: 'Business Proof (Optional)',
@@ -44,6 +44,25 @@ function isAffirmative(value) {
   return value === true || ['yes', 'true', '1', 'y'].includes(String(value ?? '').trim().toLowerCase())
 }
 
+function hasTakenPreviousLoan(formData = {}) {
+  const previousLoanAnswer =
+    formData.hasPreviousLoan ?? formData.has_previous_loan
+
+  // Prefer the explicit previous-loan answer. Fall back to the repayment
+  // answer only for older application records that did not store that field.
+  if (
+    previousLoanAnswer !== undefined &&
+    previousLoanAnswer !== null &&
+    String(previousLoanAnswer).trim() !== ''
+  ) {
+    return isAffirmative(previousLoanAnswer)
+  }
+
+  return isAffirmative(
+    formData.hasRepaidPreviousLoans ?? formData.has_repaid_previous_loans
+  )
+}
+
 function getRequiredDocuments(formData = {}) {
   const required = [...BASE_REQUIRED_DOCUMENTS]
 
@@ -51,7 +70,8 @@ function getRequiredDocuments(formData = {}) {
     required.push('current_loan_statement')
   }
 
-  if (isAffirmative(formData.hasRepaidPreviousLoans ?? formData.has_repaid_previous_loans)) {
+  // Every applicant with any previous borrowing must submit loan-history proof.
+  if (hasTakenPreviousLoan(formData)) {
     required.push('previous_loan_statement')
   }
 
