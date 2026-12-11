@@ -27,6 +27,7 @@ function Application() {
   const [step, setStep] = useState(1)
   const [assessmentResult, setAssessmentResult] = useState(null)
   const [assessmentError, setAssessmentError] = useState('')
+  const [financialError, setFinancialError] = useState('')
   const [isAssessing, setIsAssessing] = useState(false)
   const [applicationId, setApplicationId] = useState(null)
   const [isSavingApplication, setIsSavingApplication] = useState(false)
@@ -203,6 +204,45 @@ function Application() {
         ? { hasActiveLoan: '', hasRepaidPreviousLoans: '' }
         : {}),
     }))
+
+    if (name === 'monthlyIncome' || name === 'monthlyExpenses') {
+      setFinancialError('')
+    }
+  }
+
+  // -----------------------------------------
+  // VALIDATE FINANCIAL DETAILS
+  // -----------------------------------------
+
+  const validateFinancialDetails = () => {
+    const incomeText = String(formData.monthlyIncome ?? '').trim()
+    const expensesText = String(formData.monthlyExpenses ?? '').trim()
+
+    if (!incomeText) {
+      return 'Please enter your monthly household income.'
+    }
+
+    const monthlyIncome = Number(incomeText)
+
+    if (!Number.isFinite(monthlyIncome) || monthlyIncome <= 0) {
+      return 'Monthly household income must be greater than zero.'
+    }
+
+    if (!expensesText) {
+      return 'Please enter your monthly household expenses.'
+    }
+
+    const monthlyExpenses = Number(expensesText)
+
+    if (!Number.isFinite(monthlyExpenses) || monthlyExpenses < 0) {
+      return 'Please enter valid monthly household expenses.'
+    }
+
+    if (monthlyExpenses > monthlyIncome) {
+      return 'Monthly household expenses cannot exceed monthly household income.'
+    }
+
+    return ''
   }
 
   // -----------------------------------------
@@ -212,6 +252,26 @@ function Application() {
   const handleNext = async (e) => {
     if (e && typeof e.preventDefault === 'function') {
       e.preventDefault()
+    }
+
+    // Validate financial details before leaving Step 2 and again before
+    // saving the application from the Review step.
+    if (step === 2 || step === 6) {
+      const validationError = validateFinancialDetails()
+
+      if (validationError) {
+        setFinancialError(validationError)
+
+        // Send the applicant back to the Financial step if the review-time
+        // check detects invalid or missing financial values.
+        if (step === 6) {
+          setStep(2)
+        }
+
+        return
+      }
+
+      setFinancialError('')
     }
 
     // Step 6: Save the application in Supabase before document upload.
@@ -710,6 +770,15 @@ function Application() {
 
                   <form onSubmit={handleNext}>
 
+                    {financialError && (
+                      <div
+                        role="alert"
+                        className="mb-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700"
+                      >
+                        {financialError}
+                      </div>
+                    )}
+
                     <div className="grid gap-6 md:grid-cols-2">
 
                       <InputField
@@ -719,7 +788,9 @@ function Application() {
                         value={formData.monthlyIncome}
                         onChange={handleChange}
                         placeholder="Example: ₹25,000"
-                        min="0"
+                        min="0.01"
+                        step="any"
+                        helperText="Monthly household income must be greater than ₹0."
                         required
                       />
 
@@ -762,6 +833,9 @@ function Application() {
                         onChange={handleChange}
                         placeholder="Example: ₹15,000"
                         min="0"
+                        max={formData.monthlyIncome !== '' ? formData.monthlyIncome : undefined}
+                        step="any"
+                        helperText="Monthly household expenses cannot exceed monthly household income."
                         required
                       />
 
@@ -1464,6 +1538,7 @@ function InputField({
   placeholder,
   min,
   max,
+  step,
   pattern,
   maxLength,
   inputMode,
@@ -1488,6 +1563,7 @@ function InputField({
         placeholder={placeholder}
         min={min}
         max={max}
+        step={step}
         pattern={pattern}
         maxLength={maxLength}
         inputMode={inputMode}
