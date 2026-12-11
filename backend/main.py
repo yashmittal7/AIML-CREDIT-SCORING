@@ -15,6 +15,7 @@ This is an experimental prototype, not an approved lending system.
 
 from pathlib import Path
 from typing import Any
+import math
 import os
 
 import httpx
@@ -420,22 +421,44 @@ def make_model_features(
     form: dict[str, Any]
 ) -> tuple[dict[str, Any], dict[str, Any]]:
 
-    monthly_income = number(form.get("monthlyIncome"))
+    # Monthly household income is mandatory and must be greater than zero.
+    # Do not fall back to businessIncome: a separate business-income answer
+    # must not override a zero or missing monthly household income.
+    monthly_income = number(
+        form.get("monthlyIncome"),
+        default=float("nan"),
+    )
 
-    if monthly_income <= 0:
-        monthly_income = number(form.get("businessIncome"))
+    if not math.isfinite(monthly_income) or monthly_income <= 0:
+        raise HTTPException(
+            status_code=422,
+            detail="Monthly household income must be greater than zero.",
+        )
+
+    # Monthly household expenses may be zero, but they must be provided,
+    # be a valid finite number, and must not exceed monthly household income.
+    monthly_expenses = number(
+        form.get("monthlyExpenses"),
+        default=float("nan"),
+    )
+
+    if not math.isfinite(monthly_expenses) or monthly_expenses < 0:
+        raise HTTPException(
+            status_code=422,
+            detail="Enter valid monthly household expenses (zero or more).",
+        )
+
+    if monthly_expenses > monthly_income:
+        raise HTTPException(
+            status_code=422,
+            detail="Monthly household expenses cannot exceed monthly household income.",
+        )
 
     loan_amount = number(form.get("loanAmount"))
 
     years_experience = number(
         form.get("livelihoodExperience")
     )
-
-    if monthly_income <= 0:
-        raise HTTPException(
-            status_code=422,
-            detail="Enter a monthly income greater than zero.",
-        )
 
     if loan_amount <= 0:
         raise HTTPException(
@@ -506,7 +529,7 @@ def make_model_features(
 
     context = {
         "monthly_income": monthly_income,
-        "monthly_expenses": number(form.get("monthlyExpenses")),
+        "monthly_expenses": monthly_expenses,
         "loan_amount": loan_amount,
         "loan_percent_income": loan_percent_income,
         "years_experience": years_experience,
