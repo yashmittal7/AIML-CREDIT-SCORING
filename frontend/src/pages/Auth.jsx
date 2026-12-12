@@ -55,7 +55,7 @@ function Auth() {
       }
 
       if (data.session) {
-        navigate('/dashboard', { replace: true })
+        navigate('/profile', { replace: true })
       }
     })
 
@@ -67,7 +67,7 @@ function Auth() {
         session &&
         (event === 'SIGNED_IN' || event === 'PASSWORD_RECOVERY')
       ) {
-        navigate('/dashboard', { replace: true })
+        navigate('/profile', { replace: true })
       }
     })
 
@@ -144,7 +144,7 @@ function Auth() {
 
           setSavedAccounts(getSavedAccounts())
 
-          navigate('/dashboard', { replace: true })
+          navigate('/profile', { replace: true })
         } else {
           setMessage(
             'Account created! Please verify your email before signing in.'
@@ -172,7 +172,7 @@ function Auth() {
 
         setSavedAccounts(getSavedAccounts())
 
-        navigate('/dashboard', { replace: true })
+        navigate('/profile', { replace: true })
       }
 
     } catch (err) {
