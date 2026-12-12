@@ -428,7 +428,12 @@ def form_to_features(form):
     missed = str(form.get("missedPayments", "")).strip().lower()
     prev = str(form.get("hasPreviousLoan", "")).strip().lower()
     rep = str(form.get("repaymentBehaviour", "")).strip().lower()
-    if prev == "no" or missed == "no_history" or rep == "no_history":
+    undisclosed_history_values = {
+        "unknown", "prefer_not_to_say", "not_disclosed", "unsure"
+    }
+    if (prev in undisclosed_history_values or prev == "no"
+            or missed in undisclosed_history_values or missed == "no_history"
+            or rep in undisclosed_history_values or rep == "no_history"):
         pdf = "UNKNOWN"
     elif missed == "never":
         pdf = "N"
@@ -451,6 +456,7 @@ CASES = [
     ("C8 Income 60k, loan under 1 month",          dict(monthlyIncome=60000, loanAmount=40000,  livelihoodExperience=12, loanPurpose="vehicle",         missedPayments="never",      hasPreviousLoan="yes")),
     ("C9 Loan equals a year of income",    dict(monthlyIncome=12000, loanAmount=144000, livelihoodExperience=6,  loanPurpose="other",           missedPayments="few_times",  hasPreviousLoan="yes")),
     ("C10 Income 5k, no history",    dict(monthlyIncome=5000,  loanAmount=100000, livelihoodExperience=0,  loanPurpose="other",           missedPayments="no_history", hasPreviousLoan="no")),
+    ("C11 Education loan, previous history not disclosed", dict(monthlyIncome=15000, loanAmount=80000, livelihoodExperience=1, loanPurpose="education", missedPayments="not_disclosed", hasPreviousLoan="prefer_not_to_say", repaymentBehaviour="not_disclosed")),
 ]
 tc = []
 for label, form in CASES:
@@ -496,7 +502,8 @@ for label, form in CASES:
     assert abs(main_style_probability(f) - float(ensemble_proba(pd.DataFrame([f]))[0])) < 1e-9, label
 assert 0 <= main_style_probability({"monthly_income": 20000.0, "loan_percent_income": 0.4, "employment_years": 3.0,
                                     "loan_intent": "OTHER_PURPOSE", "prior_default_file": "UNKNOWN"}) <= 1
-print("\nBundle reload + main.py-style prediction checks passed (including UNKNOWN / unseen categories).")
+assert form_to_features(dict(monthlyIncome=15000, loanAmount=80000, livelihoodExperience=1, loanPurpose="education", hasPreviousLoan="prefer_not_to_say", missedPayments="not_disclosed", repaymentBehaviour="not_disclosed"))["prior_default_file"] == "UNKNOWN"
+print("\nBundle reload + main.py-style prediction checks passed (including UNKNOWN / unseen categories and undisclosed prior loan history).")
 
 LOG.update({"weights": WEIGHTS, "metrics": bundle["metrics"], "model_info": bundle["model_info"],
             "risk_categories": json.loads(rt.to_json()), "permutation_importance": perm.round(4).to_dict()})
