@@ -193,17 +193,45 @@ function Application() {
       value = value.replace(/\D/g, '').slice(0, 10)
     }
 
-    setFormData((previousData) => ({
-      ...previousData,
-      [name]: value,
-      ...(name === 'state' ? { district: '' } : {}),
-      ...(name === 'hasPreviousLoan' && value === 'no'
-        ? { hasActiveLoan: 'no', hasRepaidPreviousLoans: 'no' }
-        : {}),
-      ...(name === 'hasPreviousLoan' && value === 'yes'
-        ? { hasActiveLoan: '', hasRepaidPreviousLoans: '' }
-        : {}),
-    }))
+    setFormData((previousData) => {
+      const updatedData = {
+        ...previousData,
+        [name]: value,
+        ...(name === 'state' ? { district: '' } : {}),
+      }
+
+      // Applicants with no previous loan should not have to answer
+      // questions that only apply to an existing or previous loan.
+      if (name === 'hasPreviousLoan' && value === 'no') {
+        Object.assign(updatedData, {
+          hasActiveLoan: 'no',
+          hasRepaidPreviousLoans: 'no',
+          numberOfLoans: '0',
+          loanProvider: 'none',
+          repaymentBehaviour: 'no_history',
+          missedPayments: 'no_history',
+          currentOverdue: 'no_active_loan',
+          outstandingDebt: '0',
+        })
+      }
+
+      // If the applicant changes the answer to Yes, clear the automatic
+      // no-history values so they can enter their actual loan details.
+      if (name === 'hasPreviousLoan' && value === 'yes') {
+        Object.assign(updatedData, {
+          hasActiveLoan: '',
+          hasRepaidPreviousLoans: '',
+          numberOfLoans: '',
+          loanProvider: '',
+          repaymentBehaviour: '',
+          missedPayments: '',
+          currentOverdue: '',
+          outstandingDebt: '',
+        })
+      }
+
+      return updatedData
+    })
 
     if (name === 'monthlyIncome' || name === 'monthlyExpenses') {
       setFinancialError('')
@@ -395,6 +423,7 @@ function Application() {
   }
 
   const currentStep = steps[step - 1]
+  const isLoanHistoryDisabled = formData.hasPreviousLoan !== 'yes'
 
   const progressPercentage = ((step - 1) / 7) * 100
 
@@ -907,6 +936,12 @@ function Application() {
                         ]}
                       />
 
+                      {formData.hasPreviousLoan === 'no' && (
+                        <div className="md:col-span-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800" role="status">
+                          Since you selected no previous loan, the loan-history fields below are disabled and recorded as not applicable.
+                        </div>
+                      )}
+
                       {formData.hasPreviousLoan === 'yes' && (
                         <>
                           <SelectField
@@ -943,6 +978,7 @@ function Application() {
                         onChange={handleChange}
                         placeholder="Example: 2"
                         min="0"
+                        disabled={isLoanHistoryDisabled}
                         required
                       />
 
@@ -951,6 +987,7 @@ function Application() {
                         name="loanProvider"
                         value={formData.loanProvider}
                         onChange={handleChange}
+                        disabled={isLoanHistoryDisabled}
                         required
                         options={[
                           ['bank', 'Bank'],
@@ -969,6 +1006,7 @@ function Application() {
                         name="repaymentBehaviour"
                         value={formData.repaymentBehaviour}
                         onChange={handleChange}
+                        disabled={isLoanHistoryDisabled}
                         required
                         options={[
                           ['always_on_time', 'Always paid on time'],
@@ -984,6 +1022,7 @@ function Application() {
                         name="missedPayments"
                         value={formData.missedPayments}
                         onChange={handleChange}
+                        disabled={isLoanHistoryDisabled}
                         required
                         options={[
                           ['never', 'Never'],
@@ -999,6 +1038,7 @@ function Application() {
                         name="currentOverdue"
                         value={formData.currentOverdue}
                         onChange={handleChange}
+                        disabled={isLoanHistoryDisabled}
                         required
                         options={[
                           ['no', 'No'],
@@ -1015,6 +1055,7 @@ function Application() {
                         onChange={handleChange}
                         placeholder="Example: ₹30,000"
                         min="0"
+                        disabled={isLoanHistoryDisabled}
                         required
                       />
 
@@ -1546,6 +1587,7 @@ function InputField({
   helperText,
   required = false,
   fullWidth = false,
+  disabled = false,
 }) {
   return (
     <div className={fullWidth ? 'md:col-span-2' : ''}>
@@ -1569,8 +1611,13 @@ function InputField({
         inputMode={inputMode}
         autoComplete={autoComplete}
         required={required}
+        disabled={disabled}
         aria-required={required}
-        className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+        className={`w-full rounded-xl border border-slate-300 px-4 py-3 text-sm outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 ${
+          disabled
+            ? 'cursor-not-allowed bg-slate-100 text-slate-400'
+            : 'bg-white text-slate-900'
+        }`}
       />
 
       {helperText && (
