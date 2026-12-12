@@ -215,8 +215,24 @@ function Application() {
         })
       }
 
+      // If the applicant prefers not to disclose previous loan history,
+      // keep the dependent fields disabled and store an explicit UNKNOWN
+      // value. Do not convert this answer into 'no previous loan'.
+      if (name === 'hasPreviousLoan' && value === 'prefer_not_to_say') {
+        Object.assign(updatedData, {
+          hasActiveLoan: 'not_disclosed',
+          hasRepaidPreviousLoans: 'not_disclosed',
+          numberOfLoans: '',
+          loanProvider: 'not_disclosed',
+          repaymentBehaviour: 'not_disclosed',
+          missedPayments: 'not_disclosed',
+          currentOverdue: 'not_disclosed',
+          outstandingDebt: '',
+        })
+      }
+
       // If the applicant changes the answer to Yes, clear the automatic
-      // no-history values so they can enter their actual loan details.
+      // no-history / undisclosed values so they can enter actual loan details.
       if (name === 'hasPreviousLoan' && value === 'yes') {
         Object.assign(updatedData, {
           hasActiveLoan: '',
@@ -933,8 +949,15 @@ function Application() {
                         options={[
                           ['yes', 'Yes'],
                           ['no', 'No'],
+                          ['prefer_not_to_say', 'Prefer not to say'],
                         ]}
                       />
+
+                      {formData.hasPreviousLoan === 'prefer_not_to_say' && (
+                        <div className="md:col-span-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
+                          You chose not to disclose your previous loan history. Related fields are disabled and the assessment will treat prior-default status as UNKNOWN (thin-file profile), not as a confirmed missed payment.
+                        </div>
+                      )}
 
                       {formData.hasPreviousLoan === 'no' && (
                         <div className="md:col-span-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800" role="status">
@@ -976,7 +999,7 @@ function Application() {
                         type="number"
                         value={formData.numberOfLoans}
                         onChange={handleChange}
-                        placeholder="Example: 2"
+                        placeholder={formData.hasPreviousLoan === 'prefer_not_to_say' ? 'Not disclosed' : 'Example: 2'}
                         min="0"
                         disabled={isLoanHistoryDisabled}
                         required
@@ -998,6 +1021,7 @@ function Application() {
                           ['informal', 'Informal Borrowing'],
                           ['none', 'No Previous Loan'],
                           ['other', 'Other'],
+                          ['not_disclosed', 'Not disclosed'],
                         ]}
                       />
 
@@ -1014,6 +1038,7 @@ function Application() {
                           ['occasional_delay', 'Occasional delays'],
                           ['frequent_delay', 'Frequent delays'],
                           ['no_history', 'No previous repayment history'],
+                          ['not_disclosed', 'Not disclosed'],
                         ]}
                       />
 
@@ -1030,6 +1055,7 @@ function Application() {
                           ['few_times', 'A few times'],
                           ['many_times', 'Many times'],
                           ['no_history', 'No loan history'],
+                          ['not_disclosed', 'Not disclosed'],
                         ]}
                       />
 
@@ -1044,6 +1070,7 @@ function Application() {
                           ['no', 'No'],
                           ['yes', 'Yes'],
                           ['no_active_loan', 'I have no active loan'],
+                          ['not_disclosed', 'Not disclosed'],
                         ]}
                       />
 
@@ -1053,7 +1080,7 @@ function Application() {
                         type="number"
                         value={formData.outstandingDebt}
                         onChange={handleChange}
-                        placeholder="Example: ₹30,000"
+                        placeholder={formData.hasPreviousLoan === 'prefer_not_to_say' ? 'Not disclosed' : 'Example: ₹30,000'}
                         min="0"
                         disabled={isLoanHistoryDisabled}
                         required
