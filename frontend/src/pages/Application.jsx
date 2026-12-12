@@ -23,6 +23,71 @@ import indiaLocations from '../data/indiaLocations.json'
 
 
 
+// Keep occupation as the single source of truth across the application.
+// These values preserve the existing form_data keys used by Review and
+// application history while removing repeated applicant selections.
+const OCCUPATION_FIELD_MAPPINGS = {
+  farmer: {
+    incomeSource: 'agriculture',
+    livelihoodType: 'agriculture',
+  },
+  artisan: {
+    incomeSource: 'artisan',
+    livelihoodType: 'artisan',
+  },
+  small_business: {
+    incomeSource: 'business',
+    livelihoodType: 'small_business',
+  },
+  self_employed: {
+    incomeSource: 'self_employment',
+    livelihoodType: 'self_employed',
+  },
+  daily_wage: {
+    incomeSource: 'daily_wage',
+    livelihoodType: 'daily_wage',
+  },
+  salaried: {
+    incomeSource: 'salary',
+    livelihoodType: 'salaried',
+  },
+  livestock: {
+    incomeSource: 'livestock',
+    livelihoodType: 'dairy',
+  },
+  other: {
+    incomeSource: 'other',
+    livelihoodType: 'other',
+  },
+}
+
+const INCOME_SOURCE_LABELS = {
+  agriculture: 'Agriculture',
+  artisan: 'Artisan / Handicraft',
+  business: 'Small Business',
+  self_employment: 'Self Employment',
+  daily_wage: 'Daily Wage',
+  salary: 'Salary',
+  livestock: 'Livestock / Dairy',
+  other: 'Other',
+}
+
+const LIVELIHOOD_TYPE_LABELS = {
+  agriculture: 'Agriculture',
+  artisan: 'Artisan / Handicraft',
+  small_business: 'Small Business',
+  self_employed: 'Self Employed',
+  daily_wage: 'Daily Wage Work',
+  salaried: 'Salaried Employment',
+  dairy: 'Dairy / Livestock',
+  other: 'Other',
+}
+
+function getMappedFieldLabel(value, labels) {
+  if (!value) return 'Select your primary occupation first'
+  return labels[value] || String(value).replaceAll('_', ' ')
+}
+
 function Application() {
   const [step, setStep] = useState(1)
   const [assessmentResult, setAssessmentResult] = useState(null)
@@ -32,6 +97,7 @@ function Application() {
   const [applicationId, setApplicationId] = useState(null)
   const [isSavingApplication, setIsSavingApplication] = useState(false)
   const applicationSaveInProgress = useRef(false)
+  const businessIncomeManuallyEdited = useRef(false)
 
   const [formData, setFormData] = useState({
     // STEP 1
@@ -193,11 +259,31 @@ function Application() {
       value = value.replace(/\D/g, '').slice(0, 10)
     }
 
+    // Once the applicant edits livelihood income manually, preserve that
+    // amount instead of overwriting it when household income changes.
+    if (name === 'businessIncome') {
+      businessIncomeManuallyEdited.current = true
+    }
+
     setFormData((previousData) => {
       const updatedData = {
         ...previousData,
         [name]: value,
         ...(name === 'state' ? { district: '' } : {}),
+      }
+
+      // Derive both downstream occupation fields from the Personal section.
+      // The applicant selects their occupation only once.
+      if (name === 'occupation') {
+        const mapping = OCCUPATION_FIELD_MAPPINGS[value]
+        updatedData.incomeSource = mapping?.incomeSource || ''
+        updatedData.livelihoodType = mapping?.livelihoodType || ''
+      }
+
+      // Prefill livelihood income from household income until the applicant
+      // deliberately edits the livelihood-specific amount.
+      if (name === 'monthlyIncome' && !businessIncomeManuallyEdited.current) {
+        updatedData.businessIncome = value
       }
 
       // Applicants with no previous loan should not have to answer
@@ -839,21 +925,13 @@ function Application() {
                         required
                       />
 
-                      <SelectField
+                      <ReadOnlyField
                         label="Main Source of Income"
-                        name="incomeSource"
-                        value={formData.incomeSource}
-                        onChange={handleChange}
-                        required
-                        options={[
-                          ['agriculture', 'Agriculture'],
-                          ['business', 'Small Business'],
-                          ['daily_wage', 'Daily Wage'],
-                          ['salary', 'Salary'],
-                          ['self_employment', 'Self Employment'],
-                          ['livestock', 'Livestock / Dairy'],
-                          ['other', 'Other'],
-                        ]}
+                        value={getMappedFieldLabel(
+                          formData.incomeSource,
+                          INCOME_SOURCE_LABELS
+                        )}
+                        helperText="Automatically populated from your primary occupation in Personal & Household Information."
                       />
 
                       <SelectField
@@ -1289,23 +1367,13 @@ function Application() {
 
                     <div className="grid gap-6 md:grid-cols-2">
 
-                      <SelectField
+                      <ReadOnlyField
                         label="Main Livelihood Type"
-                        name="livelihoodType"
-                        value={formData.livelihoodType}
-                        onChange={handleChange}
-                        required
-                        options={[
-                          ['agriculture', 'Agriculture'],
-                          ['dairy', 'Dairy / Livestock'],
-                          ['artisan', 'Artisan / Handicraft'],
-                          ['small_business', 'Small Business'],
-                          ['trading', 'Trading'],
-                          ['transport', 'Transport'],
-                          ['services', 'Services'],
-                          ['daily_wage', 'Daily Wage Work'],
-                          ['other', 'Other'],
-                        ]}
+                        value={getMappedFieldLabel(
+                          formData.livelihoodType,
+                          LIVELIHOOD_TYPE_LABELS
+                        )}
+                        helperText="Automatically populated from your primary occupation in Personal & Household Information."
                       />
 
                       <InputField
@@ -1328,6 +1396,7 @@ function Application() {
                         onChange={handleChange}
                         placeholder="Example: ₹20,000"
                         min="0"
+                        helperText="Prefilled from monthly household income. You can change it if your primary livelihood income is different."
                         required
                       />
 
@@ -1653,6 +1722,31 @@ function InputField({
         </p>
       )}
 
+    </div>
+  )
+}
+
+/* =================================================
+   READ-ONLY MAPPED FIELD
+================================================= */
+
+function ReadOnlyField({ label, value, helperText }) {
+  return (
+    <div>
+      <label className="mb-2 block text-sm font-medium text-slate-700">
+        {label}
+      </label>
+      <div
+        aria-readonly="true"
+        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700"
+      >
+        {value || 'Select your primary occupation first'}
+      </div>
+      {helperText && (
+        <p className="mt-1.5 text-xs leading-5 text-slate-500">
+          {helperText}
+        </p>
+      )}
     </div>
   )
 }
