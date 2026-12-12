@@ -151,6 +151,7 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [checking, setChecking] = useState(false)
+  const [applicationLocked, setApplicationLocked] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
@@ -192,6 +193,24 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
 
     setUserId(user.id)
 
+    // Always load the authoritative application status before showing the
+    // document controls. An approved application must be read-only.
+    const { data: application, error: applicationError } = await supabase
+      .from('applications')
+      .select('id, status')
+      .eq('id', applicationId)
+      .eq('user_id', user.id)
+      .maybeSingle()
+
+    if (applicationError) throw applicationError
+    if (!application) {
+      throw new Error('We could not find this application in your account.')
+    }
+
+    const isApproved =
+      String(application.status || '').toLowerCase() === 'approved'
+    setApplicationLocked(isApproved)
+
     const { data, error: documentsError } = await supabase
       .from('document_submissions')
       .select(
@@ -224,7 +243,7 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
     }
 
     setSubmittedDocs(latestDocuments)
-    return latestDocuments
+    return { latestDocuments, isApproved }
   }, [applicationId, documents])
 
   useEffect(() => {
@@ -278,6 +297,12 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
   function handleFileChange(documentType, file) {
     setError('')
     setMessage('')
+
+    if (applicationLocked) {
+      setError('This application has been approved. Its documents are locked.')
+      return
+    }
+
     if (!file) return
 
     if (!ALLOWED_TYPES.includes(file.type)) {
@@ -301,10 +326,60 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
     }))
   }
 
+  // Re-check the current database status immediately before every upload.
+  // This also catches an administrator approving the application while the
+  // applicant still has the document page open in another browser tab.
+  async function assertApplicationEditable() {
+    if (!applicationId) {
+      throw new Error('Application ID is missing.')
+    }
+
+    const {
+      data: { user },
+      error: userError,
+    } = await supabase.auth.getUser()
+
+    if (userError) throw userError
+    if (!user) throw new Error('Please sign in again.')
+
+    if (userId && user.id !== userId) {
+      throw new Error('Your signed-in account does not own this application.')
+    }
+
+    const { data: application, error: applicationError } = await supabase
+      .from('applications')
+      .select('id, status')
+      .eq('id', applicationId)
+      .eq('user_id', user.id)
+      .maybeSingle()
+
+    if (applicationError) throw applicationError
+    if (!application) {
+      throw new Error('We could not find this application in your account.')
+    }
+
+    const isApproved =
+      String(application.status || '').toLowerCase() === 'approved'
+
+    setApplicationLocked(isApproved)
+
+    if (isApproved) {
+      setSelectedFiles({})
+      throw new Error(
+        'This application has been approved. Uploading, replacing, or removing its documents is no longer allowed.'
+      )
+    }
+
+    return user
+  }
+
   async function uploadDocument(documentType, file) {
     if (!userId || !applicationId) {
       throw new Error('Applicant or application information is missing.')
     }
+
+    // Do not rely on a possibly stale React state value for this security check.
+    await assertApplicationEditable()
 
     const safeFileName = file.name
       .replace(/[^a-zA-Z0-9._-]/g, '_')
@@ -355,6 +430,11 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
     setError('')
     setMessage('')
 
+    if (applicationLocked) {
+      setError('This application has been approved. Its documents are locked.')
+      return
+    }
+
     if (!applicationId || !userId) {
       setError('Application or user information is missing. Please try again.')
       return
@@ -403,15 +483,17 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
         })
       }
 
-      const refreshedDocuments = await loadDocuments()
+      const { latestDocuments: refreshedDocuments, isApproved } = await loadDocuments()
       const verified = documents.every((document) => (
         refreshedDocuments[document.type]?.verification_status === 'verified'
       ))
 
       setMessage(
-        verified
-          ? 'All required documents are verified.'
-          : 'Documents uploaded successfully. They are now waiting for administrator review.'
+        isApproved
+          ? 'This application has been approved. Its documents are now locked and read-only.'
+          : verified
+            ? 'All required documents are verified.'
+            : 'Documents uploaded successfully. They are now waiting for administrator review.'
       )
     } catch (err) {
       setError(err.message || 'Document upload failed. Please try again.')
@@ -426,15 +508,17 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
     setMessage('')
 
     try {
-      const refreshedDocuments = await loadDocuments()
+      const { latestDocuments: refreshedDocuments, isApproved } = await loadDocuments()
       const verified = documents.every((document) => (
         refreshedDocuments[document.type]?.verification_status === 'verified'
       ))
 
       setMessage(
-        verified
-          ? 'All required documents have been verified. You can continue.'
-          : 'Verification status refreshed. Some documents are still awaiting review or require attention.'
+        isApproved
+          ? 'This application has been approved. Its documents are now locked and read-only.'
+          : verified
+            ? 'All required documents have been verified. You can continue.'
+            : 'Verification status refreshed. Some documents are still awaiting review or require attention.'
       )
     } catch (err) {
       setError(err.message || 'Unable to refresh document status.')
@@ -531,7 +615,7 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
               type="file"
               accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
               className="hidden"
-              disabled={uploading}
+              disabled={uploading || applicationLocked}
               onChange={(event) => {
                 handleFileChange(document.type, event.target.files?.[0])
                 event.target.value = ''
@@ -615,6 +699,18 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
         </div>
       )}
 
+      {applicationLocked && (
+        <div role="status" className="mb-5 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+          <LockKeyhole className="mt-0.5 h-5 w-5 shrink-0" />
+          <div>
+            <p className="font-semibold">Documents locked after approval</p>
+            <p className="mt-1 text-sm leading-6">
+              This application has been approved. Documents are read-only; you cannot upload, replace, or remove files.
+            </p>
+          </div>
+        </div>
+      )}
+
       {error && (
         <div role="alert" className="mb-5 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
@@ -677,48 +773,68 @@ function DocumentUpload({ applicationId, formData, onBack, onContinue }) {
         </button>
 
         <div className="flex flex-col gap-3 sm:flex-row">
-          <button
-            type="button"
-            onClick={handleRefreshStatus}
-            disabled={checking || uploading}
-            className="flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
-          >
-            {checking
-              ? <LoaderCircle className="h-4 w-4 animate-spin" />
-              : <RefreshCw className="h-4 w-4" />
-            }
-            Check Verification Status
-          </button>
-
-          {allRequiredVerified && Object.keys(selectedFiles).length === 0 ? (
-            <button
-              type="button"
-              onClick={handleContinue}
-              disabled={uploading || checking}
-              className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
-            >
-              Continue to Assessment
-              <ArrowRight className="h-4 w-4" />
-            </button>
+          {applicationLocked ? (
+            allRequiredVerified ? (
+              <button
+                type="button"
+                onClick={handleContinue}
+                disabled={uploading || checking}
+                className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+              >
+                Continue to Assessment
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            ) : (
+              <p className="self-center text-sm font-medium text-emerald-800">
+                This approved application is read-only. Contact an authorised administrator if a correction is required.
+              </p>
+            )
           ) : (
-            <button
-              type="button"
-              onClick={handleSubmitDocuments}
-              disabled={uploading || checking}
-              className="flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {uploading ? (
-                <>
-                  <LoaderCircle className="h-4 w-4 animate-spin" />
-                  Uploading documents...
-                </>
-              ) : (
-                <>
-                  Submit Documents for Review
+            <>
+              <button
+                type="button"
+                onClick={handleRefreshStatus}
+                disabled={checking || uploading}
+                className="flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-semibold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50"
+              >
+                {checking
+                  ? <LoaderCircle className="h-4 w-4 animate-spin" />
+                  : <RefreshCw className="h-4 w-4" />
+                }
+                Check Verification Status
+              </button>
+
+              {allRequiredVerified && Object.keys(selectedFiles).length === 0 ? (
+                <button
+                  type="button"
+                  onClick={handleContinue}
+                  disabled={uploading || checking}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:opacity-50"
+                >
+                  Continue to Assessment
                   <ArrowRight className="h-4 w-4" />
-                </>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSubmitDocuments}
+                  disabled={uploading || checking}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-6 py-3 text-sm font-semibold text-white transition hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {uploading ? (
+                    <>
+                      <LoaderCircle className="h-4 w-4 animate-spin" />
+                      Uploading documents...
+                    </>
+                  ) : (
+                    <>
+                      Submit Documents for Review
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  )}
+                </button>
               )}
-            </button>
+            </>
           )}
         </div>
       </div>
