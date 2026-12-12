@@ -503,8 +503,21 @@ def make_model_features(
         form.get("repaymentBehaviour", "")
     ).strip().lower()
 
+    # A non-disclosure answer is different from saying that no loan was
+    # ever taken. Both cases have an UNKNOWN prior-default signal, but the
+    # context retains the applicant's exact disclosure choice for reporting.
+    undisclosed_history_values = {
+        "unknown",
+        "prefer_not_to_say",
+        "not_disclosed",
+        "unsure",
+    }
+
     if (
-        has_previous_loan == "no"
+        has_previous_loan in undisclosed_history_values
+        or missed in undisclosed_history_values
+        or repayment in undisclosed_history_values
+        or has_previous_loan == "no"
         or missed == "no_history"
         or repayment == "no_history"
     ):
@@ -545,6 +558,7 @@ def make_model_features(
         ).strip().lower(),
         "repayment_behaviour": repayment,
         "has_previous_loan": has_previous_loan,
+        "prior_default_file": prior_default_file,
     }
 
     return features, context
@@ -675,12 +689,24 @@ def profile_indicators(
             "Requested loan amount is moderately high relative to reported annual income"
         )
 
-    if (
+    undisclosed_history_values = {
+        "unknown",
+        "prefer_not_to_say",
+        "not_disclosed",
+        "unsure",
+    }
+
+    if context["has_previous_loan"] in undisclosed_history_values:
+        risks.append(
+            "Previous loan history was not disclosed; prior-default status is UNKNOWN (thin-file profile). This does not mean a default or missed payment was confirmed."
+        )
+
+    elif (
         context["has_previous_loan"] == "no"
         or context["missed_payments"] == "no_history"
     ):
         risks.append(
-            "Limited or no previous loan repayment history is reported"
+            "No previous loan repayment history is reported; prior-default status is UNKNOWN (thin-file profile)."
         )
 
     if not positive:
